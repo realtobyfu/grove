@@ -4,8 +4,6 @@ import SwiftUI
 /// Keeps provider choice and the usage summary visible; API keys, overrides
 /// and raw token budgets show only when `BuildFlags.isBYOEnabled` (DEBUG).
 struct AISettingsView: View {
-    @Environment(EntitlementService.self) private var entitlement
-    @Environment(PaywallCoordinator.self) private var paywallCoordinator
     @State private var isEnabled = LLMServiceConfig.isEnabled
     @State private var providerType = LLMServiceConfig.providerType
     @State private var apiKey = LLMServiceConfig.apiKey
@@ -14,7 +12,6 @@ struct AISettingsView: View {
     @State private var smartRoutingEnabled = LLMServiceConfig.smartRoutingEnabled
     @State private var showAdvancedProvider = false
     @State private var showAdvancedUsage = false
-    @State private var paywallPresentation: PaywallPresentation?
     @State private var refreshID = UUID()
     @State private var budgetEnabled: Bool = TokenTracker.shared.budgetEnabled
     @State private var budgetText: String = {
@@ -124,7 +121,6 @@ struct AISettingsView: View {
 
             Section("Routing") {
                 Toggle("Smart cloud fallback", isOn: $smartRoutingEnabled)
-                    .disabled(!entitlement.hasAccess(to: .smartRouting))
                     .onChange(of: smartRoutingEnabled) { _, newValue in
                         guard newValue else {
                             LLMServiceConfig.smartRoutingEnabled = false
@@ -133,33 +129,9 @@ struct AISettingsView: View {
                         LLMServiceConfig.smartRoutingEnabled = true
                     }
 
-                if entitlement.hasAccess(to: .smartRouting) {
-                    Text("Uses on-device AI first, then cloud if needed.")
-                        .font(.groveBodySmall)
-                        .foregroundStyle(Color.textSecondary)
-                } else {
-                    HStack(spacing: Spacing.xsm) {
-                        Image(systemName: "lock")
-                            .font(.groveBodySmall)
-                            .foregroundStyle(Color.textSecondary)
-                        Text("Smart cloud fallback is available with Pro.")
-                            .font(.groveBodySmall)
-                            .foregroundStyle(Color.textSecondary)
-                    }
-
-                    Button("Unlock Pro") {
-                        paywallPresentation = paywallCoordinator.present(
-                            feature: .smartRouting,
-                            source: .aiSettings,
-                            pendingAction: {
-                                smartRoutingEnabled = true
-                                LLMServiceConfig.smartRoutingEnabled = true
-                            }
-                        )
-                    }
-                    .tint(Color.textPrimary)
-                    .buttonStyle(.bordered)
-                }
+                Text("Uses on-device AI first, then cloud if needed.")
+                    .font(.groveBodySmall)
+                    .foregroundStyle(Color.textSecondary)
             }
 
             if showUsageSection {
@@ -232,12 +204,6 @@ struct AISettingsView: View {
         .id(refreshID)
         .onAppear {
             smartRoutingEnabled = LLMServiceConfig.smartRoutingEnabled
-        }
-        .onChange(of: entitlement.state.updatedAt) {
-            smartRoutingEnabled = LLMServiceConfig.smartRoutingEnabled
-        }
-        .sheet(item: $paywallPresentation) { presentation in
-            ProPaywallView(presentation: presentation)
         }
     }
 

@@ -24,17 +24,9 @@ protocol DialecticsServiceProtocol {
 @Observable
 final class DialecticsService: DialecticsServiceProtocol {
     private let provider: LLMProvider
-    private let entitlements: EntitlementService
-    /// Whether `provider` sends requests to cloud AI, which the free tier meters.
-    private let isCloudBacked: Bool
     var isGenerating = false
     var streamingText = ""
     var lastError: String?
-    /// Set when the last send was refused because this month's free cloud
-    /// conversations are used up. The chat UI turns it into the paywall.
-    private(set) var hitCloudChatLimit = false
-
-    static let cloudChatLimitMessage = "You've used this month's free cloud conversations."
 
     /// Shared by default because a conversation's turn can run on a different
     /// service instance from the one its chat view holds, and views come and go.
@@ -46,23 +38,10 @@ final class DialecticsService: DialecticsServiceProtocol {
 
     init(
         provider: LLMProvider = LLMServiceConfig.makeProvider(),
-        entitlements: EntitlementService? = nil,
-        isCloudBacked: Bool? = nil,
         boardProposals: BoardProposalStore? = nil
     ) {
         self.provider = provider
         self.boardProposals = boardProposals ?? .shared
-        self.entitlements = entitlements ?? .shared
-        // Smart routing (on-device first, cloud fallback) can reach the cloud too.
-        self.isCloudBacked = isCloudBacked
-            ?? (provider is GroqProvider || provider is FallbackLLMProvider)
-    }
-
-    /// Whether a message in this conversation may be sent now. False only for
-    /// a free user on cloud AI whose monthly conversations are used up and
-    /// for whom this conversation is not one of them.
-    func canSendMessage(in conversation: Conversation) -> Bool {
-        !isCloudBacked || entitlements.canSendCloudMessage(in: conversation.id)
     }
 
     // MARK: - System Prompt
@@ -137,19 +116,6 @@ final class DialecticsService: DialecticsServiceProtocol {
         context: ModelContext
     ) async -> ChatMessage? {
         guard !isGenerating else { return nil }
-        hitCloudChatLimit = false
-
-        // Cloud chat is metered per conversation, at its first cloud send.
-        if isCloudBacked {
-            guard entitlements.canSendCloudMessage(in: conversation.id) else {
-                lastError = Self.cloudChatLimitMessage
-                hitCloudChatLimit = true
-                NotificationCenter.default.post(name: .groveDialecticsLimitReached, object: nil)
-                return nil
-            }
-            entitlements.recordCloudMessage(in: conversation.id)
-        }
-
         isGenerating = true
         streamingText = ""
         lastError = nil

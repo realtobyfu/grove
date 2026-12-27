@@ -173,12 +173,11 @@ struct LLMServiceConfig: Sendable {
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
     }
 
-    /// Pro-only routing mode that prefers on-device inference and falls back to cloud.
+    /// Routing mode that prefers on-device inference and falls back to cloud.
     /// Free users always resolve to false at runtime.
     static var smartRoutingEnabled: Bool {
         get {
-            guard EntitlementService.currentTier == .pro else { return false }
-            return UserDefaults.standard.object(forKey: smartRoutingEnabledKey) as? Bool ?? false
+            UserDefaults.standard.object(forKey: smartRoutingEnabledKey) as? Bool ?? false
         }
         set { UserDefaults.standard.set(newValue, forKey: smartRoutingEnabledKey) }
     }

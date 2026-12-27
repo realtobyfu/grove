@@ -26,7 +26,6 @@ extension Notification.Name {
     static let groveReaderTextSmaller = Notification.Name("groveReaderTextSmaller")
     static let groveReaderTextReset = Notification.Name("groveReaderTextReset")
     /// Posted when a free user hits the dialectics monthly limit
-    static let groveDialecticsLimitReached = Notification.Name("groveDialecticsLimitReached")
     /// Posted by `ItemViewModel.deleteItem(_:)` immediately *before* an Item is
     /// removed from the model context, so presentation layers can drop every
     /// reference to it while the model is still valid.

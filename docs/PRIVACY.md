@@ -1,6 +1,6 @@
 # Grove Privacy Policy
 
-Last updated: March 13, 2026
+Last updated: December 27, 2026
 
 This Privacy Policy explains how Grove ("the app") handles information.
 
@@ -24,10 +24,6 @@ Grove can process the following categories of data that you create inside the ap
 
 - **Local storage:** Grove stores app data locally on your device by default.
 - **Optional cloud sync:** If enabled by you, Grove may use Apple iCloud/CloudKit for synchronization across your devices.
-
-## In-App Purchases and Subscriptions
-
-Grove offers an optional Pro subscription through Apple's App Store. Purchase and billing information is handled entirely by Apple and is subject to Apple's privacy policy. Grove does not directly collect or store payment information.
 
 ## AI Features
 

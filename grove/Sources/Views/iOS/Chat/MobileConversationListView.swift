@@ -5,30 +5,16 @@ import SwiftData
 /// Tap navigates to MobileChatView. New conversation button in toolbar.
 struct MobileConversationListView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(EntitlementService.self) private var entitlement
-    @Environment(PaywallCoordinator.self) private var paywallCoordinator
     @Query(sort: \Conversation.updatedAt, order: .reverse) private var conversations: [Conversation]
 
     @State private var dialecticsService = DialecticsService()
     @State private var searchText = ""
     @State private var routedConversation: Conversation?
-    @State private var paywallPresentation: PaywallPresentation?
 
     var initialConversationID: UUID?
 
     private var activeConversations: [Conversation] {
         conversations.filter { !$0.isArchived && $0.isSavedToHistory }
-    }
-
-    private var visibleHistoryConversations: [Conversation] {
-        guard entitlement.hasAccess(to: .fullHistory) else {
-            return Array(activeConversations.prefix(20))
-        }
-        return activeConversations
-    }
-
-    private var isHistoryCapped: Bool {
-        !entitlement.hasAccess(to: .fullHistory) && activeConversations.count > visibleHistoryConversations.count
     }
 
     private var trimmedSearchText: String {
@@ -37,8 +23,8 @@ struct MobileConversationListView: View {
 
     private var filteredConversations: [Conversation] {
         let query = trimmedSearchText
-        guard !query.isEmpty else { return visibleHistoryConversations }
-        return visibleHistoryConversations.filter {
+        guard !query.isEmpty else { return activeConversations }
+        return activeConversations.filter {
             conversationMatchesSearch($0, query: query)
         }
     }
@@ -55,9 +41,7 @@ struct MobileConversationListView: View {
         .navigationTitle("Chat")
         .searchable(
             text: $searchText,
-            prompt: entitlement.hasAccess(to: .fullHistory)
-                ? "Search by title or message..."
-                : "Search recent conversations..."
+            prompt: "Search by title or message..."
         )
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -68,9 +52,6 @@ struct MobileConversationListView: View {
                 }
                 .accessibilityLabel("New conversation")
             }
-        }
-        .sheet(item: $paywallPresentation) { presentation in
-            ProPaywallView(presentation: presentation)
         }
         .onAppear {
             openInitialConversationIfNeeded()
@@ -104,10 +85,6 @@ struct MobileConversationListView: View {
 
     private var conversationList: some View {
         List {
-            if isHistoryCapped {
-                historyCappedBanner
-            }
-
             if filteredConversations.isEmpty {
                 noSearchResultsRow
             }
@@ -133,31 +110,6 @@ struct MobileConversationListView: View {
         .navigationDestination(for: Conversation.self) { conversation in
             MobileChatView(conversation: conversation)
         }
-    }
-
-    private var historyCappedBanner: some View {
-        HStack(spacing: Spacing.sm) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Showing recent 20 conversations")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(Color.textSecondary)
-                Text("Upgrade to Pro for full searchable history.")
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textTertiary)
-            }
-
-            Spacer()
-
-            Button("Unlock Pro") {
-                paywallPresentation = paywallCoordinator.present(
-                    feature: .fullHistory,
-                    source: .chatHistory
-                )
-            }
-            .buttonStyle(.grove(.secondary, size: .compact))
-        }
-        .padding(.vertical, Spacing.xs)
-        .listRowBackground(Color.bgPrimary)
     }
 
     private var noSearchResultsRow: some View {
@@ -205,14 +157,6 @@ struct MobileConversationListView: View {
     // MARK: - Actions
 
     private func startNewConversation() {
-        guard entitlement.canUse(.dialectics) else {
-            paywallPresentation = paywallCoordinator.present(
-                feature: .dialectics,
-                source: .dialecticsLimit
-            )
-            return
-        }
-
         let conversation = dialecticsService.startConversation(
             trigger: .userInitiated,
             seedItems: [],

@@ -7,8 +7,6 @@ struct MobileHomeView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(EntitlementService.self) private var entitlement
-    @Environment(PaywallCoordinator.self) private var paywallCoordinator
     /// Recently touched items for starter generation. Sorted by `updatedAt`:
     /// `lastEngagedAt` stopped being written when resurfacing was retired.
     @Query(sort: \Item.updatedAt, order: .reverse) private var allItems: [Item]
@@ -18,7 +16,6 @@ struct MobileHomeView: View {
     @Environment(ConversationStarterService.self) private var starterService
     @Environment(iPadReaderCoordinator.self) private var readerCoordinator: iPadReaderCoordinator?
     @State private var itemToAssign: Item?
-    @State private var paywallPresentation: PaywallPresentation?
 
     var onOpenItem: ((Item) -> Void)? = nil
     var selectedItem: Binding<Item?>? = nil
@@ -71,9 +68,6 @@ struct MobileHomeView: View {
         }
         .sheet(item: $itemToAssign) { item in
             boardPickerSheet(for: item)
-        }
-        .sheet(item: $paywallPresentation) { presentation in
-            ProPaywallView(presentation: presentation)
         }
         .task {
             await starterService.refresh(items: allItems)
@@ -240,14 +234,6 @@ struct MobileHomeView: View {
     }
 
     private func openConversation(with prompt: String, seedItemIDs: [UUID] = []) {
-        guard entitlement.canUse(.dialectics) else {
-            paywallPresentation = paywallCoordinator.present(
-                feature: .dialectics,
-                source: .dialecticsLimit
-            )
-            return
-        }
-
         NotificationCenter.default.postConversationPrompt(
             ConversationPromptPayload(
                 prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),

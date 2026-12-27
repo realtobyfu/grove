@@ -39,19 +39,15 @@ protocol AutoTagServiceProtocol {
 @MainActor
 final class AutoTagService: AutoTagServiceProtocol {
     private let provider: LLMProvider
-    private let entitlement: EntitlementService
 
     init(
-        provider: LLMProvider = LLMServiceConfig.makeProvider(),
-        entitlement: EntitlementService = .shared
+        provider: LLMProvider = LLMServiceConfig.makeProvider()
     ) {
         self.provider = provider
-        self.entitlement = entitlement
     }
 
     @MainActor func tagItem(_ item: Item, in context: ModelContext) async {
         guard LLMServiceConfig.isConfigured else { return }
-        guard entitlement.canUse(.autoTagging) else { return }
 
         // Gather existing board names to help the LLM suggest one
         let boardDescriptor = FetchDescriptor<Board>()
@@ -113,8 +109,6 @@ final class AutoTagService: AutoTagServiceProtocol {
                 item.tags.append(tag)
             }
         }
-
-        entitlement.recordUse(.autoTagging)
 
         // Apply one-line summary
         if let summary = parsed.one_line_summary, !summary.isEmpty {

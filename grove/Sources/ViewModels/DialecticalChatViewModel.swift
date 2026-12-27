@@ -23,7 +23,6 @@ final class DialecticalChatViewModel {
     var conversationToDelete: Conversation?
     var conversationListQuery = ""
     var conversationListSelectionID: UUID?
-    var paywallPresentation: PaywallPresentation?
     var showConversationList = false
 
     init(modelContext: ModelContext) {
@@ -36,56 +35,25 @@ final class DialecticalChatViewModel {
         conversations.filter { !$0.isArchived && $0.isSavedToHistory }
     }
 
-    func visibleHistoryConversations(
-        from conversations: [Conversation],
-        entitlement: EntitlementService
-    ) -> [Conversation] {
-        let active = activeConversations(from: conversations)
-        guard entitlement.hasAccess(to: .fullHistory) else {
-            return Array(active.prefix(20))
-        }
-        return active
-    }
-
-    func isHistoryCapped(
-        conversations: [Conversation],
-        entitlement: EntitlementService
-    ) -> Bool {
-        let active = activeConversations(from: conversations)
-        let visible = visibleHistoryConversations(from: conversations, entitlement: entitlement)
-        return !entitlement.hasAccess(to: .fullHistory) && active.count > visible.count
-    }
-
     var trimmedConversationListQuery: String {
         conversationListQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func filteredConversations(
-        from conversations: [Conversation],
-        entitlement: EntitlementService
+        from conversations: [Conversation]
     ) -> [Conversation] {
-        let visible = visibleHistoryConversations(from: conversations, entitlement: entitlement)
+        let active = activeConversations(from: conversations)
         let query = trimmedConversationListQuery
-        guard !query.isEmpty else { return visible }
-        return visible.filter { conversationMatchesSearch($0, query: query) }
+        guard !query.isEmpty else { return active }
+        return active.filter { conversationMatchesSearch($0, query: query) }
     }
 
     // MARK: - Conversation CRUD
 
     func startNewConversation(
         selectedConversation: Binding<Conversation?>,
-        currentBoard: Board?,
-        entitlement: EntitlementService,
-        paywallCoordinator: PaywallCoordinator
+        currentBoard: Board?
     ) {
-        guard entitlement.canUse(.dialectics) else {
-            paywallPresentation = paywallCoordinator.present(
-                feature: .dialectics,
-                source: .dialecticsLimit
-            )
-            return
-        }
-
         let seedItems: [Item]
         if let board = currentBoard {
             seedItems = Array(
@@ -109,12 +77,6 @@ final class DialecticalChatViewModel {
     func sendMessage(to conversation: Conversation) {
         let text = inputText.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
-        // Out of free cloud conversations: keep the draft and show the
-        // paywall (DialecticalChatPanel listens for this).
-        guard dialecticsService.canSendMessage(in: conversation) else {
-            NotificationCenter.default.post(name: .groveDialecticsLimitReached, object: nil)
-            return
-        }
         inputText = ""
 
         Task {

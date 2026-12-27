@@ -6,14 +6,12 @@ import SwiftData
 struct MobileChatView: View {
     @Bindable var conversation: Conversation
     @Environment(\.modelContext) private var modelContext
-    @Environment(PaywallCoordinator.self) private var paywallCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query private var allItemsForContext: [Item]
     @State private var dialecticsService = DialecticsService()
     @State private var inputText = ""
     @State private var scrollProxy: ScrollViewProxy?
-    @State private var paywallPresentation: PaywallPresentation?
 
     private var seedItems: [Item] {
         allItemsForContext.filter { conversation.seedItemIDs.contains($0.id) }
@@ -98,23 +96,6 @@ struct MobileChatView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .sheet(item: $paywallPresentation) { presentation in
-            ProPaywallView(presentation: presentation)
-        }
-        // A send refused for the free cloud limit, including one started
-        // elsewhere (an item's "discuss" opener) for this conversation.
-        .onReceive(NotificationCenter.default.publisher(for: .groveDialecticsLimitReached)) { _ in
-            guard !dialecticsService.canSendMessage(in: conversation) else { return }
-            presentChatLimitPaywall()
-        }
-    }
-
-    private func presentChatLimitPaywall() {
-        guard paywallPresentation == nil else { return }
-        paywallPresentation = paywallCoordinator.present(
-            feature: .dialectics,
-            source: .dialecticsLimit
-        )
     }
 
     private func boardProposalCard(_ proposal: BoardProposal) -> some View {
@@ -245,11 +226,6 @@ struct MobileChatView: View {
     private func sendMessage() {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        // Out of free cloud conversations: keep the draft, show the paywall.
-        guard dialecticsService.canSendMessage(in: conversation) else {
-            presentChatLimitPaywall()
-            return
-        }
         inputText = ""
 
         Task {

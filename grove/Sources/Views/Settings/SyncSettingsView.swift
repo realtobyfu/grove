@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// Settings view for CloudKit sync configuration.
-/// On macOS these sections live inside AccountSettingsView; iOS presents this view directly.
 struct SyncSettingsView: View {
     var body: some View {
         Form {
@@ -15,17 +14,13 @@ struct SyncSettingsView: View {
 /// Form sections for CloudKit sync, embeddable in any Form.
 struct SyncSettingsSections: View {
     @Environment(SyncService.self) private var syncService
-    @Environment(EntitlementService.self) private var entitlement
-    @Environment(PaywallCoordinator.self) private var paywallCoordinator
     @State private var syncEnabled = SyncSettings.syncEnabled
     @State private var showRestartAlert = false
-    @State private var paywallPresentation: PaywallPresentation?
 
     var body: some View {
         Group {
             Section("iCloud Sync") {
                 Toggle("Keep my library in iCloud", isOn: $syncEnabled)
-                    .disabled(!entitlement.hasAccess(to: .sync))
                     .onChange(of: syncEnabled) { _, newValue in
                         guard newValue else {
                             SyncSettings.syncEnabled = false
@@ -37,34 +32,9 @@ struct SyncSettingsSections: View {
                         showRestartAlert = true
                     }
 
-                if entitlement.hasAccess(to: .sync) {
-                    Text("Sync your library across devices.")
-                        .font(.groveBodySmall)
-                        .foregroundStyle(Color.textSecondary)
-                } else {
-                    HStack(spacing: Spacing.xsm) {
-                        Image(systemName: "lock")
-                            .font(.groveBodySmall)
-                            .foregroundStyle(Color.textSecondary)
-                        Text("Cross-device sync is available with Pro.")
-                            .font(.groveBodySmall)
-                            .foregroundStyle(Color.textSecondary)
-                    }
-
-                    Button("Unlock Pro") {
-                        paywallPresentation = paywallCoordinator.present(
-                            feature: .sync,
-                            source: .syncSettings,
-                            pendingAction: {
-                                syncEnabled = true
-                                SyncSettings.syncEnabled = true
-                                showRestartAlert = true
-                            }
-                        )
-                    }
-                    .tint(Color.textPrimary)
-                    .buttonStyle(.bordered)
-                }
+                Text("Sync your library across devices.")
+                    .font(.groveBodySmall)
+                    .foregroundStyle(Color.textSecondary)
 
                 HStack(spacing: Spacing.sm) {
                     Image(systemName: "exclamationmark.triangle")
@@ -106,22 +76,6 @@ struct SyncSettingsSections: View {
             Button("OK") { }
         } message: {
             Text("Restart Grove to apply sync settings.")
-        }
-        .sheet(item: $paywallPresentation) { presentation in
-            ProPaywallView(presentation: presentation)
-        }
-        .onAppear {
-            if !entitlement.hasAccess(to: .sync), syncEnabled {
-                syncEnabled = false
-                SyncSettings.syncEnabled = false
-            }
-        }
-        .onChange(of: entitlement.state.updatedAt) {
-            syncEnabled = SyncSettings.syncEnabled
-            if !entitlement.hasAccess(to: .sync), syncEnabled {
-                syncEnabled = false
-                SyncSettings.syncEnabled = false
-            }
         }
     }
 

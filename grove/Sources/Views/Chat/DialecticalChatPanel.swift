@@ -3,8 +3,6 @@ import SwiftData
 
 struct DialecticalChatPanel: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(EntitlementService.self) private var entitlement
-    @Environment(PaywallCoordinator.self) private var paywallCoordinator
     @Query(sort: \Conversation.updatedAt, order: .reverse) private var conversations: [Conversation]
     @Binding var selectedConversation: Conversation?
     @Binding var isVisible: Bool
@@ -37,13 +35,6 @@ struct DialecticalChatPanel: View {
         Binding(
             get: { viewModel?.noteMessage },
             set: { viewModel?.noteMessage = $0 }
-        )
-    }
-
-    private var paywallBinding: Binding<PaywallPresentation?> {
-        Binding(
-            get: { viewModel?.paywallPresentation },
-            set: { viewModel?.paywallPresentation = $0 }
         )
     }
 
@@ -80,15 +71,6 @@ struct DialecticalChatPanel: View {
             }
             .sheet(item: noteMessageBinding) { message in
                 noteSheetContent(for: message)
-            }
-            .sheet(item: paywallBinding) { presentation in
-                ProPaywallView(presentation: presentation)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .groveDialecticsLimitReached)) { _ in
-                viewModel?.paywallPresentation = paywallCoordinator.present(
-                    feature: .dialectics,
-                    source: .dialecticsLimit
-                )
             }
             .alert("Delete Conversation Permanently?", isPresented: deleteAlertBinding) {
                 deleteAlertButtons
@@ -246,12 +228,10 @@ struct DialecticalChatPanel: View {
     @ViewBuilder
     private var conversationListPopoverContent: some View {
         if let vm = viewModel {
-            let filtered = vm.filteredConversations(from: conversations, entitlement: entitlement)
-            let visible = vm.visibleHistoryConversations(from: conversations, entitlement: entitlement)
+            let filtered = vm.filteredConversations(from: conversations)
             ConversationListPopover(
-                conversations: visible,
+                conversations: vm.activeConversations(from: conversations),
                 filteredConversations: filtered,
-                isHistoryCapped: vm.isHistoryCapped(conversations: conversations, entitlement: entitlement),
                 trimmedQuery: vm.trimmedConversationListQuery,
                 searchQuery: Binding(
                     get: { vm.conversationListQuery },
@@ -261,18 +241,11 @@ struct DialecticalChatPanel: View {
                     get: { vm.conversationListSelectionID },
                     set: { vm.conversationListSelectionID = $0 }
                 ),
-                entitlement: entitlement,
                 onSelectConversation: { conv in
                     vm.openConversationFromList(conv, selectedConversation: $selectedConversation)
                 },
                 onDeleteConversation: { conv in
                     vm.conversationToDelete = conv
-                },
-                onUnlockPro: {
-                    vm.paywallPresentation = paywallCoordinator.present(
-                        feature: .fullHistory,
-                        source: .chatHistory
-                    )
                 },
                 onPrepare: {
                     vm.prepareConversationListPopover(selectedConversation: selectedConversation)
@@ -291,21 +264,12 @@ struct DialecticalChatPanel: View {
         Button {
             viewModel?.startNewConversation(
                 selectedConversation: $selectedConversation,
-                currentBoard: currentBoard,
-                entitlement: entitlement,
-                paywallCoordinator: paywallCoordinator
+                currentBoard: currentBoard
             )
         } label: {
-            HStack(spacing: Spacing.xs) {
-                Image(systemName: "plus")
-                    .font(.groveBody)
-                    .foregroundStyle(Color.textMuted)
-                if entitlement.hasUsageLimits {
-                    Text("\(entitlement.remaining(.dialectics))/\(MeteredFeature.dialectics.freeLimit)")
-                        .font(.groveBadge)
-                        .foregroundStyle(Color.textTertiary)
-                }
-            }
+            Image(systemName: "plus")
+                .font(.groveBody)
+                .foregroundStyle(Color.textMuted)
         }
         .buttonStyle(.plain)
         .help("New conversation")
@@ -493,9 +457,7 @@ struct DialecticalChatPanel: View {
         Button {
             viewModel?.startNewConversation(
                 selectedConversation: $selectedConversation,
-                currentBoard: currentBoard,
-                entitlement: entitlement,
-                paywallCoordinator: paywallCoordinator
+                currentBoard: currentBoard
             )
         } label: {
             Label("New Conversation", systemImage: "plus")

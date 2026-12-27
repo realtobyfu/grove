@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import StoreKit
 import UserNotifications
 
 #if !SHARE_EXTENSION
@@ -9,10 +8,7 @@ import UserNotifications
 struct GroveApp: App {
     let modelContainer: ModelContainer
     @State private var syncService: SyncService
-    @State private var entitlementService = EntitlementService.shared
     @State private var onboardingService = OnboardingService.shared
-    @State private var paywallCoordinator = PaywallCoordinator.shared
-    @State private var storeKitService = StoreKitService.shared
     @State private var conversationStarterService = ConversationStarterService.shared
     @State private var feedFetchService = FeedFetchService.shared
     #if os(iOS)
@@ -59,7 +55,6 @@ struct GroveApp: App {
                     AnnotationMigrationService.migrateIfNeeded(context: context)
                     OverviewMigrationService.migrateItems(context: context)
                     SmartBoardMigrationService.migrateBoards(context: context)
-                    storeKitService.start()
                     #if !SHARE_EXTENSION
                     await GroveSpotlightIndexer.refreshAll(using: modelContainer)
                     #endif
@@ -73,10 +68,7 @@ struct GroveApp: App {
                     Task { await refreshFeedPipeline() }
                 }
                 .environment(syncService)
-                .environment(entitlementService)
                 .environment(onboardingService)
-                .environment(paywallCoordinator)
-                .environment(storeKitService)
                 .environment(conversationStarterService)
                 .environment(feedFetchService)
                 .tint(Color.textPrimary)
@@ -94,9 +86,9 @@ struct GroveApp: App {
                         Label("General", systemImage: "gearshape")
                     }
 
-                AccountSettingsView()
+                SyncSettingsView()
                     .tabItem {
-                        Label("Account", systemImage: "person.crop.circle")
+                        Label("Sync", systemImage: "icloud")
                     }
 
                 AISettingsView()
@@ -116,10 +108,7 @@ struct GroveApp: App {
             }
             .frame(width: 640, height: 500)
             .tint(Color.textPrimary)
-            .environment(entitlementService)
             .environment(onboardingService)
-            .environment(paywallCoordinator)
-            .environment(storeKitService)
             .environment(conversationStarterService)
             .environment(feedFetchService)
             .environment(syncService)
@@ -137,7 +126,6 @@ struct GroveApp: App {
                     OverviewMigrationService.migrateItems(context: context)
                     SmartBoardMigrationService.migrateBoards(context: context)
                     ExtensionItemProcessor.processIfNeeded(context: context)
-                    storeKitService.start()
                     #if !SHARE_EXTENSION
                     await GroveSpotlightIndexer.refreshAll(using: modelContainer)
                     #endif
@@ -155,10 +143,7 @@ struct GroveApp: App {
                     deepLinkRouter.handle(url)
                 }
                 .environment(deepLinkRouter)
-                .environment(entitlementService)
                 .environment(onboardingService)
-                .environment(paywallCoordinator)
-                .environment(storeKitService)
                 .environment(conversationStarterService)
                 .environment(feedFetchService)
                 .tint(Color.textPrimary)

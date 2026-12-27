@@ -31,7 +31,6 @@ struct BoardDetailView: View {
     @State private var sortOption: BoardSortOption = .manual
     @State private var draggingItemID: UUID?
     @State private var itemToDelete: Item?
-    @State private var paywallPresentation: PaywallPresentation?
 
     /// The active items that belong to this board.
     private var effectiveItems: [Item] {
@@ -85,9 +84,6 @@ struct BoardDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle(board.title)
-        .sheet(item: $paywallPresentation) { presentation in
-            ProPaywallView(presentation: presentation)
-        }
         .toolbar {
             ToolbarItem(placement: .secondaryAction) {
                 headerView.toolbarCluster

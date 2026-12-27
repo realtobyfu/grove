@@ -5,14 +5,11 @@ import SwiftData
 struct ConversationListPopover: View {
     let conversations: [Conversation]
     let filteredConversations: [Conversation]
-    let isHistoryCapped: Bool
     let trimmedQuery: String
     @Binding var searchQuery: String
     @Binding var selectionID: UUID?
-    let entitlement: EntitlementService
     var onSelectConversation: (Conversation) -> Void
     var onDeleteConversation: (Conversation) -> Void
-    var onUnlockPro: () -> Void
     var onPrepare: () -> Void
     var onSyncSelection: () -> Void
 
@@ -51,11 +48,6 @@ struct ConversationListPopover: View {
                 }
                 .padding(Spacing.md)
             } else {
-                if isHistoryCapped {
-                    historyCappedBanner
-                    Divider()
-                }
-
                 conversationScrollList
             }
         }
@@ -95,9 +87,7 @@ struct ConversationListPopover: View {
                 .foregroundStyle(Color.textSecondary)
 
             TextField(
-                entitlement.hasAccess(to: .fullHistory)
-                    ? "Search by title or message..."
-                    : "Search recent conversations...",
+                "Search by title or message...",
                 text: $searchQuery
             )
             .textFieldStyle(.plain)
@@ -121,28 +111,6 @@ struct ConversationListPopover: View {
         }
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.sm)
-    }
-
-    // MARK: - History Capped Banner
-
-    private var historyCappedBanner: some View {
-        HStack(spacing: Spacing.sm) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Showing recent 20 conversations")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(Color.textSecondary)
-                Text("Upgrade to Pro for full searchable history.")
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textTertiary)
-            }
-            Spacer()
-            Button("Unlock Pro") {
-                onUnlockPro()
-            }
-            .buttonStyle(.grove(.secondary, size: .compact))
-        }
-        .padding(.horizontal, Spacing.md)
-        .padding(.vertical, Spacing.xs)
     }
 
     // MARK: - Conversation List

@@ -154,13 +154,6 @@ struct ContentViewNotificationHandlers: ViewModifier {
         seedItemIDs: [UUID] = [],
         injectionMode: ConversationPromptInjectionMode = .asUserMessage
     ) {
-        let entitlement = EntitlementService.shared
-        guard entitlement.canUse(.dialectics) else {
-            // Post paywall presentation via notification -- the sheet binding is on DialecticalChatPanel
-            NotificationCenter.default.post(name: .groveDialecticsLimitReached, object: nil)
-            return
-        }
-
         var seedItems: [Item] = []
         if !seedItemIDs.isEmpty {
             let all: [Item] = modelContext.fetchAll()

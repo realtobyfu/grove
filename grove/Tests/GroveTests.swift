@@ -190,40 +190,6 @@ struct GroveTests {
     }
 
     @MainActor
-    @Test func entitlementServiceDefaultsToFreeTier() {
-        let defaults = testDefaults()
-        let service = EntitlementService(defaults: defaults)
-
-        #expect(service.tier == .free)
-        #expect(!service.hasAccess(to: .sync))
-    }
-
-    @MainActor
-    @Test func entitlementServiceTrialExpiresToFree() {
-        let defaults = testDefaults()
-        let service = EntitlementService(defaults: defaults)
-
-        service.startTrial(days: 0)
-        service.refreshTrialState(referenceDate: .now.addingTimeInterval(1))
-
-        #expect(service.tier == .free)
-        #expect(!service.isTrialActive)
-    }
-
-    @MainActor
-    @Test func entitlementServiceProTierUnlocksFeatures() {
-        let defaults = testDefaults()
-        let service = EntitlementService(defaults: defaults)
-
-        service.activatePro()
-
-        #expect(service.tier == .pro)
-        #expect(service.hasAccess(to: .sync))
-        #expect(service.hasAccess(to: .smartRouting))
-        #expect(service.hasAccess(to: .fullHistory))
-    }
-
-    @MainActor
     @Test func onboardingServiceAutoPresentsForEmptyWorkspace() {
         let defaults = testDefaults()
         let service = OnboardingService(defaults: defaults)
@@ -243,43 +209,6 @@ struct GroveTests {
 
         #expect(service.progress.completedVersion == OnboardingService.currentVersion)
         #expect(service.progress.skippedAt == nil)
-    }
-
-    @MainActor
-    @Test func paywallCoordinatorAppliesCooldownAfterDismissal() {
-        let defaults = testDefaults()
-        let entitlement = EntitlementService(defaults: defaults)
-        let coordinator = PaywallCoordinator(defaults: defaults, entitlement: entitlement)
-
-        let presentation = coordinator.present(feature: .sync, source: .syncSettings)
-        #expect(presentation != nil)
-        if let presentation {
-            coordinator.dismiss(presentation, converted: false)
-        }
-
-        #expect(coordinator.isInCooldown(for: .sync))
-    }
-
-    @MainActor
-    @Test func paywallCoordinatorRunsPendingActionAfterConversion() {
-        let defaults = testDefaults()
-        let entitlement = EntitlementService(defaults: defaults)
-        let coordinator = PaywallCoordinator(defaults: defaults, entitlement: entitlement)
-        var didRunPendingAction = false
-
-        let presentation = coordinator.present(
-            feature: .smartRouting,
-            source: .aiSettings,
-            pendingAction: { didRunPendingAction = true }
-        )
-
-        #expect(presentation != nil)
-        if let presentation {
-            coordinator.dismiss(presentation, converted: true)
-        }
-
-        #expect(didRunPendingAction)
-        #expect(!coordinator.isInCooldown(for: .smartRouting))
     }
 
     @MainActor
