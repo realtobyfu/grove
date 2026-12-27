@@ -1,0 +1,18 @@
+<p>Most of the trouble with coding agents starts before the model writes a line. It starts when we hand over a task that takes forty steps and then look only at the end. By that time the first mistake has been built on thirty times.</p>
+<p>The fix is not a better prompt. It is a <strong>shorter loop</strong>: one change, one check, then the next change. This is the same advice we give people, and it works for the same reason.</p>
+<h2>Check after every step</h2>
+<p>The most useful habit is also the plainest. After each step, run a check that does not depend on the model’s opinion: a build, a test, a type check, a file that must exist. A check at the end tells you that something broke. <mark class="grove-highlight">A check after every step tells you which step broke it.</mark></p>
+<blockquote>A slow test suite does not only cost time. It teaches the agent, and you, to stop asking.</blockquote>
+<h2>State goes stale while you wait</h2>
+<p>An <code>actor</code> protects its state from being touched by two tasks at once. It does not protect the assumptions you made before an <code>await</code>. Read again after every wait.</p>
+<pre><code class="language-swift">for step in plan {
+    let before = try read(step.files)   // never trust the last read
+    try await agent.apply(step, to: before)
+
+    guard try await check(step) else {
+        return .stopped(at: step, reason: "check failed")
+    }
+}</code></pre>
+<h3>What to hold on to</h3>
+<ul><li>Keep each step small enough to undo.</li><li>Prefer checks that cost seconds.</li><li>Write down why the loop stopped.</li></ul>
+<p>None of this is new. It is the ordinary discipline of working in the open, applied to a worker that never gets tired and never says it is unsure.</p>

@@ -67,7 +67,7 @@ struct WebSelectionGeometry: Equatable, Sendable {
 struct ReaderTypographySettings: Equatable {
     /// Font size step 0...3.
     var sizeStep: Int = 1
-    /// Narrow (~66ch) or wide (~80ch) measure.
+    /// Narrow (about 70 characters a line) or wide (about 80) column.
     var isWide: Bool = false
     /// Serif (Newsreader) or sans (IBM Plex Sans) body.
     var useSerif: Bool = true
@@ -80,11 +80,14 @@ struct ReaderTypographySettings: Equatable {
     static let useSerifKey = "reader.typography.useSerif"
 
     var fontSizePx: Int {
-        let sizes = [16, 18, 20, 23]
+        let sizes = [17, 20, 22, 25]
         return sizes[min(max(sizeStep, 0), sizes.count - 1)]
     }
 
-    var measureCh: Int { isWide ? 80 : 66 }
+    /// Column width in em, so the line length holds at every text size. Not
+    /// `ch`: that is the width of a zero, and Newsreader's zero is far wider
+    /// than its average letter, so 66ch set lines of about 83 characters.
+    var measureEm: Int { isWide ? 34 : 29 }
 
     var bodyFontStack: String {
         useSerif ? ReaderTemplate.serifStack : ReaderTemplate.sansStack
@@ -111,6 +114,7 @@ enum ReaderTemplate {
             ("Newsreader", "Newsreader-Regular", 400, "normal"),
             ("Newsreader", "Newsreader-Italic", 400, "italic"),
             ("Newsreader", "Newsreader-Medium", 500, "normal"),
+            ("Newsreader", "Newsreader-SemiBold", 600, "normal"),
             ("IBM Plex Sans", "IBMPlexSans-Regular", 400, "normal"),
             ("IBM Plex Sans", "IBMPlexSans-Medium", 500, "normal"),
             ("IBM Plex Mono", "IBMPlexMono-Regular", 400, "normal"),
@@ -881,7 +885,7 @@ enum ReaderTemplate {
         \(embeddedFontCSS)
         :root {
             --reader-size: \(typography.fontSizePx)px;
-            --reader-measure: \(typography.measureCh)ch;
+            --reader-measure: \(typography.measureEm)em;
             --reader-font: \(typography.bodyFontStack);
         \(paletteCSS(dark: false))
         }
@@ -904,45 +908,52 @@ enum ReaderTemplate {
             color: var(--fg);
             font-family: var(--reader-font);
             font-size: var(--reader-size);
-            line-height: 1.68;
+            line-height: 1.55;
             -webkit-font-smoothing: antialiased;
         }
         .grove-reader {
-            max-width: var(--reader-measure);
+            /* The measure is the text itself; the side padding sits outside it. */
+            max-width: calc(var(--reader-measure) + 48px);
             margin: 0 auto;
-            padding: 48px 24px 96px;
+            padding: 64px 24px 128px;
+            text-wrap: pretty;
         }
         .grove-title {
             font-family: \(serifStack);
             font-weight: 500;
-            font-size: 1.9em;
-            line-height: 1.22;
-            letter-spacing: -0.012em;
-            margin: 0 0 0.4em;
+            font-size: 2.2em;
+            line-height: 1.1;
+            letter-spacing: -0.018em;
+            margin: 0 0 0.45em;
+            text-wrap: balance;
         }
         .grove-meta {
             font-family: \(monoStack);
             font-size: 0.72em;
             letter-spacing: 0.02em;
             color: var(--fg-secondary);
-            margin: 0 0 2.2em;
+            margin: 0 0 3em;
         }
+        .grove-meta span { display: inline-block; }
         .grove-meta span + span::before {
             content: "\\00a0\\00b7\\00a0\\00a0";
         }
-        .grove-content > * + * { margin-top: 1em; }
         .grove-content h1, .grove-content h2, .grove-content h3,
         .grove-content h4, .grove-content h5, .grove-content h6 {
             font-family: var(--reader-font);
-            font-weight: 500;
+            font-weight: 600;
             line-height: 1.3;
-            margin: 1.6em 0 0.5em;
+            margin: 2em 0 0.4em;
+            text-wrap: balance;
         }
-        .grove-content h1 { font-size: 1.5em; }
-        .grove-content h2 { font-size: 1.3em; }
-        .grove-content h3 { font-size: 1.15em; }
-        .grove-content h4, .grove-content h5, .grove-content h6 { font-size: 1em; }
-        .grove-content p { margin: 0 0 1em; }
+        /* Space and weight mark a section; size changes stay small so a
+           heading introduces its text without interrupting it. */
+        .grove-content h1 { font-size: 1.3em; }
+        .grove-content h2 { font-size: 1.15em; }
+        .grove-content h3, .grove-content h4,
+        .grove-content h5, .grove-content h6 { font-size: 1em; }
+        .grove-content > :first-child { margin-top: 0; }
+        .grove-content p { margin: 0 0 0.85em; }
         .grove-content a {
             color: inherit;
             text-decoration: underline;
@@ -963,23 +974,23 @@ enum ReaderTemplate {
         .grove-content blockquote {
             margin: 1.4em 0;
             padding-left: 1em;
-            border-left: 2px solid var(--border);
-            color: var(--fg-secondary);
+            border-left: 2px solid var(--fg-secondary);
             font-style: italic;
         }
         .grove-content pre, .grove-content code {
             font-family: \(monoStack);
-            font-size: 0.85em;
+            font-size: 0.8em;
             background: var(--code-bg);
         }
         .grove-content code { padding: 0.1em 0.35em; border-radius: 3px; }
         .grove-content pre {
-            padding: 0.9em 1em;
+            margin: 1.4em 0;
+            padding: 1.1em 1.2em;
             border-radius: 6px;
             overflow-x: auto;
             line-height: 1.5;
         }
-        .grove-content pre code { padding: 0; background: transparent; }
+        .grove-content pre code { padding: 0; font-size: 1em; background: transparent; }
         /* Syntax tokens, written by __groveHighlightCode. Only block code is
            tokenized; inline <code> in prose stays plain ink. */
         .grove-content pre .gtok-com { color: var(--tok-com); font-style: italic; }
@@ -1010,8 +1021,15 @@ enum ReaderTemplate {
             padding: 0.45em 0.7em;
             text-align: left;
         }
-        .grove-content ul, .grove-content ol { padding-left: 1.4em; }
+        .grove-content ul, .grove-content ol { margin: 0 0 0.85em; padding-left: 1.4em; }
         .grove-content li { margin: 0.25em 0; }
+        @media (max-width: 500px) {
+            /* Phones: a smaller title, and a hair less text size so a line
+               still holds more than forty characters. */
+            body { font-size: calc(var(--reader-size) - 1px); }
+            .grove-reader { padding: 32px 20px 96px; }
+            .grove-title { font-size: 1.75em; }
+        }
         ::selection { background: rgba(128, 128, 128, 0.3); }
         /* Saved highlights: an ink wash, never a color. Text is untouched. */
         mark.grove-highlight {
@@ -1065,7 +1083,7 @@ enum ReaderTemplate {
         (function() {
             var s = document.documentElement.style;
             s.setProperty('--reader-size', '\(typography.fontSizePx)px');
-            s.setProperty('--reader-measure', '\(typography.measureCh)ch');
+            s.setProperty('--reader-measure', '\(typography.measureEm)em');
             s.setProperty('--reader-font', "\(typography.bodyFontStack)");
         })();
         """

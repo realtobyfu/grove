@@ -133,10 +133,10 @@ struct ReaderTemplateTests {
 
     // MARK: - Page: fonts
 
-    @Test func pageEmbedsTheSixGroveFacesAsDataURIs() {
+    @Test func pageEmbedsTheSevenGroveFacesAsDataURIs() {
         let html = page(article())
-        #expect(occurrences(of: "@font-face", in: html) == 6)
-        #expect(occurrences(of: "src: url(data:font/ttf;base64,", in: html) == 6)
+        #expect(occurrences(of: "@font-face", in: html) == 7)
+        #expect(occurrences(of: "src: url(data:font/ttf;base64,", in: html) == 7)
         for family in ["'Newsreader'", "'IBM Plex Sans'", "'IBM Plex Mono'"] {
             #expect(html.contains("font-family: \(family);"), "missing \(family)")
         }
@@ -162,12 +162,12 @@ struct ReaderTemplateTests {
     @Test func pageAppliesTypographyAsRootVariables() {
         let typography = ReaderTypographySettings(sizeStep: 3, isWide: true, useSerif: false)
         let html = page(article(), typography: typography)
-        #expect(html.contains("--reader-size: 23px;"))
-        #expect(html.contains("--reader-measure: 80ch;"))
+        #expect(html.contains("--reader-size: 25px;"))
+        #expect(html.contains("--reader-measure: 34em;"))
         #expect(html.contains("--reader-font: \(ReaderTemplate.sansStack);"))
     }
 
-    @Test(arguments: [(-1, 16), (0, 16), (1, 18), (2, 20), (3, 23), (9, 23)])
+    @Test(arguments: [(-1, 17), (0, 17), (1, 20), (2, 22), (3, 25), (9, 25)])
     func typographySizeStepsClampToTheScale(step: Int, pixels: Int) {
         #expect(ReaderTypographySettings(sizeStep: step).fontSizePx == pixels)
     }
@@ -175,9 +175,9 @@ struct ReaderTemplateTests {
     @Test func typographyDefaultsMatchAFreshInstall() {
         let defaults = ReaderTypographySettings()
         #expect(defaults.sizeStep == ReaderTypographySettings.defaultSizeStep)
-        #expect(defaults.measureCh == 66)
+        #expect(defaults.measureEm == 29)
         #expect(defaults.bodyFontStack == ReaderTemplate.serifStack)
-        #expect(ReaderTypographySettings(isWide: true).measureCh == 80)
+        #expect(ReaderTypographySettings(isWide: true).measureEm == 34)
         #expect(ReaderTypographySettings(useSerif: false).bodyFontStack == ReaderTemplate.sansStack)
     }
 
@@ -364,8 +364,8 @@ struct ReaderTemplateTests {
         let typography = ReaderTypographySettings(sizeStep: 2, isWide: true, useSerif: false)
         try harness.run(ReaderTemplate.typographyUpdateJS(typography))
         let style = "document.documentElement.style"
-        #expect(try harness.run("\(style)['--reader-size']").toString() == "20px")
-        #expect(try harness.run("\(style)['--reader-measure']").toString() == "80ch")
+        #expect(try harness.run("\(style)['--reader-size']").toString() == "22px")
+        #expect(try harness.run("\(style)['--reader-measure']").toString() == "34em")
         #expect(try harness.run("\(style)['--reader-font']").toString() == ReaderTemplate.sansStack)
     }
 
