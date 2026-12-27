@@ -78,7 +78,7 @@ struct ItemReaderView: View {
         .onAppear {
             vm.migrateLegacyOverviewIfNeeded()
             vm.backfillThumbnailIfNeeded()
-            openWebViewIfPageIsTheContent(vm)
+            openSourceFirst(vm)
         }
         .onReceive(NotificationCenter.default.publisher(for: .groveOpenReflectMode)) { _ in
             // An editor already open behind the window's rail: Reflect brings
@@ -94,7 +94,7 @@ struct ItemReaderView: View {
             // auto-open registered ahead of it would be undone by it.
             vm.resetOnItemChange()
             vm.migrateLegacyOverviewIfNeeded()
-            openWebViewIfPageIsTheContent(vm)
+            openSourceFirst(vm)
         }
         .onChange(of: vm.showArticleWebView) {
             isWebViewActive = vm.showArticleWebView
@@ -479,26 +479,16 @@ struct ItemReaderView: View {
 
     // MARK: - Focus Helper
 
-    /// Opens straight into the web pane for items whose page *is* the content.
-    ///
-    /// Newsletter issues carry no local body (the feed description is just an
-    /// excerpt). A remote video has no body at all — its OG description is not
-    /// the thing the user saved — so it opens on the player.
-    private func openWebViewIfPageIsTheContent(_ vm: ItemReaderViewModel) {
-        // A PDF item's document *is* the item — there is no page of prose to
-        // land on first — so it opens straight into the document pane.
+    /// Opens on what the user saved the item for: the document of a PDF, the
+    /// player of a remote video, the text of an article. The article pane
+    /// shows Reader mode once a page has been extracted and returns to where
+    /// reading stopped. Details and any older AI overview are one Back away.
+    private func openSourceFirst(_ vm: ItemReaderViewModel) {
         if vm.isPDFItem {
             if !vm.showPDFReader { vm.showPDFReader = true }
             return
         }
-        guard !vm.showArticleWebView else { return }
-        if vm.remoteVideoEmbedURL != nil {
-            vm.showArticleWebView = true
-            return
-        }
-        guard item.isNewsletterIssue,
-              item.previewText == nil,
-              vm.articleURL != nil else { return }
+        guard !vm.showArticleWebView, vm.readerWebURL != nil else { return }
         vm.showArticleWebView = true
     }
 
