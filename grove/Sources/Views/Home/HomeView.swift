@@ -20,7 +20,13 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 CaptureBarView()
-                    .padding(.bottom, Spacing.lg)
+                    .padding(.bottom, Spacing.xl)
+
+                DeskSection(items: allItems) { item in
+                    selectedItem = item
+                    openedItem = item
+                }
+                .padding(.bottom, Spacing.xxxl)
 
                 HomeInboxSection(
                     selectedItem: $selectedItem,

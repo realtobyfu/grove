@@ -20,6 +20,10 @@ struct PDFReaderPanel: View {
     /// Back to the item overview. Absent on surfaces that already carry their
     /// own navigation (iOS pushes the reader as a screen of its own).
     var onExit: (() -> Void)? = nil
+    /// The selected text as one line of prose; nil when nothing is selected.
+    var onTextSelected: ((String?) -> Void)? = nil
+    /// Opens another piece from the finish sheet.
+    var onOpenItem: ((Item) -> Void)? = nil
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
@@ -39,6 +43,14 @@ struct PDFReaderPanel: View {
     /// stored value in `load()`, so the first write has to genuinely differ
     /// from what is already persisted.
     @State private var lastSavedProgress: Double = -1
+    @State private var showFinish = false
+    /// Hides the blank paper around the text. App-wide: whoever wants bigger
+    /// type in one paper wants it in the next.
+    @AppStorage("grove.pdf.trimsMargins") private var trimsMargins = false
+
+    private var highlights: [String] {
+        item.reflections.compactMap(\.highlight).filter { !$0.isEmpty }
+    }
 
     private var sourceURL: URL? {
         resolvedSourceURL(from: item.sourceURL)
@@ -58,6 +70,7 @@ struct PDFReaderPanel: View {
         }
         .background(Color.bgPrimary)
         .task(id: item.id) { await load() }
+        .finishReadingSheet(item: item, isPresented: $showFinish, onOpenItem: onOpenItem)
     }
 
     // MARK: - Nav Bar
@@ -99,6 +112,27 @@ struct PDFReaderPanel: View {
                     .monospacedDigit()
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityLabel("Page \(currentPageIndex + 1) of \(pageCount)")
+
+                Button {
+                    trimsMargins.toggle()
+                } label: {
+                    Image(systemName: "crop")
+                        .font(.groveBody)
+                        .foregroundStyle(trimsMargins ? Color.textPrimary : Color.textMuted)
+                        #if os(iOS)
+                        .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
+                        #endif
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(trimsMargins ? "Show whole pages" : "Trim page margins")
+                .accessibilityLabel("Trim page margins")
+                .accessibilityAddTraits(trimsMargins ? .isSelected : [])
+
+                if item.finishedAt == nil {
+                    Button("Finish") { showFinish = true }
+                        .buttonStyle(.grove(.secondary, size: .compact))
+                }
             }
 
             if sourceURL != nil {
@@ -162,6 +196,9 @@ struct PDFReaderPanel: View {
             PDFDocumentView(
                 document: document,
                 initialProgress: storedProgress,
+                highlights: highlights,
+                trimsMargins: trimsMargins,
+                onTextSelected: onTextSelected,
                 onPageChanged: { index, count, persist in
                     currentPageIndex = index
                     pageCount = count
@@ -253,6 +290,11 @@ private struct PDFDocumentView {
     let document: PDFDocument
     /// 0–1 fraction to open at, restored to the nearest page.
     let initialProgress: Double
+    /// Saved quotes to mark. Marks are drawn on the document in memory; the
+    /// file itself is never written.
+    let highlights: [String]
+    let trimsMargins: Bool
+    var onTextSelected: ((String?) -> Void)?
     /// `(pageIndex, pageCount, persist)`. `persist` is false while the restore
     /// is still settling — the page counter may follow those reports, reading
     /// progress must not.
@@ -272,17 +314,30 @@ private struct PDFDocumentView {
         view.document = document
 
         coordinator.onPageChanged = onPageChanged
+        coordinator.onTextSelected = onTextSelected
         coordinator.attach(view)
+        coordinator.setTrimmed(trimsMargins, in: view)
         coordinator.restore(progress: initialProgress, in: view)
+        coordinator.show(highlights: highlights, in: view)
         return view
     }
 
     @MainActor
     fileprivate func updatePDFView(_ view: PDFView, coordinator: Coordinator) {
         coordinator.onPageChanged = onPageChanged
+        coordinator.onTextSelected = onTextSelected
         if view.document !== document {
             view.document = document
+            coordinator.documentChanged()
             coordinator.restore(progress: initialProgress, in: view)
+        }
+        // After this update, not during it: both make PDFKit report a page or
+        // selection change, which writes view state.
+        let trims = trimsMargins
+        let quotes = highlights
+        Task { @MainActor in
+            coordinator.setTrimmed(trims, in: view)
+            coordinator.show(highlights: quotes, in: view)
         }
     }
 
@@ -301,8 +356,10 @@ private struct PDFDocumentView {
     @MainActor
     final class Coordinator {
         var onPageChanged: ((Int, Int, Bool) -> Void)?
+        var onTextSelected: ((String?) -> Void)?
         private weak var view: PDFView?
         private var observer: NSObjectProtocol?
+        private var selectionObserver: NSObjectProtocol?
         private var pendingRestoreIndex: Int?
         private var didRestore = false
 
@@ -330,13 +387,137 @@ private struct PDFDocumentView {
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.reportPage() }
             }
+            selectionObserver = NotificationCenter.default.addObserver(
+                forName: .PDFViewSelectionChanged,
+                object: view,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reportSelection() }
+            }
+        }
+
+        // MARK: Selection and marks
+
+        private var shownHighlights: [String] = []
+        private var annotations: [(page: PDFPage, annotation: PDFAnnotation)] = []
+        private var pageTexts: [Int: PDFTextMatch.Page] = [:]
+        private var markTask: Task<Void, Never>?
+        private var isTrimmed = false
+        private var untrimmedBoxes: [Int: CGRect] = [:]
+
+        private func reportSelection() {
+            let text = view?.currentSelection?.string.map(PDFTextMatch.cleaned) ?? ""
+            onTextSelected?(text.isEmpty ? nil : text)
+        }
+
+        func documentChanged() {
+            markTask?.cancel()
+            shownHighlights = []
+            annotations = []
+            pageTexts = [:]
+            isTrimmed = false
+            untrimmedBoxes = [:]
+            didRestore = false
+        }
+
+        /// Draws the saved quotes. Pages are read a few at a time so a long
+        /// document stays responsive while it is searched.
+        func show(highlights: [String], in view: PDFView) {
+            guard highlights != shownHighlights, let document = view.document else { return }
+            shownHighlights = highlights
+            if view.currentSelection != nil { view.clearSelection() }
+
+            markTask?.cancel()
+            for (page, annotation) in annotations { page.removeAnnotation(annotation) }
+            annotations = []
+            guard !highlights.isEmpty else { return }
+
+            markTask = Task { @MainActor [weak self] in
+                var pending = highlights
+                for index in 0..<document.pageCount where !pending.isEmpty {
+                    guard let self, !Task.isCancelled else { return }
+                    guard let page = document.page(at: index) else { continue }
+                    let text = self.pageTexts[index] ?? PDFTextMatch.Page(page.string ?? "")
+                    self.pageTexts[index] = text
+                    pending.removeAll { quote in
+                        guard let range = PDFTextMatch.range(of: quote, in: text),
+                              let selection = page.selection(for: range) else { return false }
+                        self.mark(selection, on: page)
+                        return true
+                    }
+                    if index % 5 == 4 { await Task.yield() }
+                }
+            }
+        }
+
+        private func mark(_ selection: PDFSelection, on page: PDFPage) {
+            for line in selection.selectionsByLine() {
+                let annotation = PDFAnnotation(
+                    bounds: line.bounds(for: page), forType: .highlight, withProperties: nil
+                )
+                #if os(macOS)
+                annotation.color = NSColor.gray.withAlphaComponent(0.35)
+                #else
+                annotation.color = UIColor.gray.withAlphaComponent(0.35)
+                #endif
+                page.addAnnotation(annotation)
+                annotations.append((page, annotation))
+            }
+        }
+
+        // MARK: Margins
+
+        /// Crops every page to the area the text uses. One area for the whole
+        /// document, so pages keep their alignment and a figure wider than
+        /// its page's text is safe if any sampled page is as wide.
+        func setTrimmed(_ trimmed: Bool, in view: PDFView) {
+            guard trimmed != isTrimmed, let document = view.document else { return }
+            isTrimmed = trimmed
+            let page = view.currentPage
+            if trimmed {
+                guard let area = textArea(of: document) else { return }
+                for index in 0..<document.pageCount {
+                    guard let page = document.page(at: index) else { continue }
+                    let box = page.bounds(for: .cropBox)
+                    let cropped = box.intersection(area)
+                    guard !cropped.isNull, cropped.width > box.width * 0.4 else { continue }
+                    untrimmedBoxes[index] = box
+                    page.setBounds(cropped, for: .cropBox)
+                }
+            } else {
+                for (index, box) in untrimmedBoxes {
+                    document.page(at: index)?.setBounds(box, for: .cropBox)
+                }
+                untrimmedBoxes = [:]
+            }
+            view.layoutDocumentView()
+            view.autoScales = true
+            if let page { view.go(to: page) }
+        }
+
+        private func textArea(of document: PDFDocument) -> CGRect? {
+            let count = document.pageCount
+            guard count > 0 else { return nil }
+            var area = CGRect.null
+            for index in stride(from: 0, to: count, by: max(1, count / 24)) {
+                guard let page = document.page(at: index),
+                      let selection = page.selection(for: page.bounds(for: .cropBox)),
+                      !(selection.string ?? "").isEmpty else { continue }
+                area = area.union(selection.bounds(for: page))
+            }
+            return area.isNull ? nil : area.insetBy(dx: -14, dy: -14)
         }
 
         func detach() {
             if let observer {
                 NotificationCenter.default.removeObserver(observer)
             }
+            if let selectionObserver {
+                NotificationCenter.default.removeObserver(selectionObserver)
+            }
+            markTask?.cancel()
             observer = nil
+            selectionObserver = nil
             view = nil
         }
 

@@ -55,6 +55,7 @@ struct MobileItemReaderView: View {
     /// the other's layout.
     @State private var showInfoSheet = false
     @State private var showInfoPopover = false
+    @State private var showFinish = false
     /// A connected item opened from Info, pushed onto this stack.
     @State private var navigateToLinkedItem: Item?
 
@@ -210,6 +211,7 @@ struct MobileItemReaderView: View {
             .sheet(isPresented: $showReflections) {
                 reflectionSheetContent
             }
+            .finishReadingSheet(item: item, isPresented: $showFinish) { navigateToLinkedItem = $0 }
             .sheet(isPresented: $showInfoSheet) {
                 infoSheetContent
             }
@@ -249,7 +251,11 @@ struct MobileItemReaderView: View {
     private var highlightActionOverlay: some View {
         if item.type != .note, let selection = trimmedSelection {
             let bar = HighlightActionBar(
-                onHighlight: { addHighlight(selection) }
+                onHighlight: { addHighlight(selection) },
+                onWriteAbout: {
+                    pendingEditBlock = addHighlight(selection)
+                    showReflections = true
+                }
             )
             Group {
                 if let selectionGeometry {
@@ -350,7 +356,12 @@ struct MobileItemReaderView: View {
             // The screen already carries its own navigation, so the panel is
             // mounted without a back-to-overview affordance of its own.
             if item.isPDFDocument {
-                PDFReaderPanel(item: item)
+                PDFReaderPanel(
+                    item: item,
+                    onTextSelected: { selectedText = $0 },
+                    onOpenItem: { navigateToLinkedItem = $0 }
+                )
+                .overlay { highlightActionOverlay }
             } else {
                 articleContent
             }
@@ -402,6 +413,12 @@ struct MobileItemReaderView: View {
                     .overlay { highlightActionOverlay }
                 }
                 .overlay(alignment: .bottomTrailing) { captureFAB }
+                .overlay(alignment: .bottom) {
+                    if showsReaderContent, trimmedSelection == nil,
+                       item.finishedAt == nil, lastSavedReadingProgress >= 0.97 {
+                        FinishReadingButton { showFinish = true }
+                    }
+                }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showsBrowseBar)
                 .animation(.easeOut(duration: 0.2), value: showsReaderContent)
             }
@@ -845,7 +862,7 @@ struct MobileItemReaderView: View {
         }
     }
 
-    /// iPhone's overflow, in a fixed order: Info, Discuss, Share, Find,
+    /// iPhone's overflow, in a fixed order: Info, Finish, Discuss, Share, Find,
     /// then Text size. Menus inside it open as submenus.
     private var overflowMenu: some View {
         Menu {
@@ -853,6 +870,13 @@ struct MobileItemReaderView: View {
                 showInfoSheet = true
             } label: {
                 Label("Info", systemImage: "info.circle")
+            }
+            if item.type != .note {
+                Button {
+                    showFinish = true
+                } label: {
+                    Label("Finish\u{2026}", systemImage: "checkmark")
+                }
             }
             discussButton
             #if os(iOS)

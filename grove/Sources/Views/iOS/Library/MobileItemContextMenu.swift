@@ -13,6 +13,8 @@ struct MobileItemContextMenu: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contextMenu {
+                DeskMenuItems(item: item)
+
                 // Add to Board sub-menu
                 Menu {
                     ForEach(boards) { board in

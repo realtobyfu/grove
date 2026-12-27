@@ -38,6 +38,7 @@ struct ItemReaderWebViewPanel: View {
     /// Starts false so an item that opens straight into a cached Reader
     /// article never fetches the live page.
     @State private var hasMountedWebView = false
+    @State private var showFinish = false
     /// Live width of the navigation strip, which drives how much of it can
     /// stay on the strip rather than folding into the `…` menu.
     @State private var stripWidth: CGFloat = 0
@@ -123,8 +124,20 @@ struct ItemReaderWebViewPanel: View {
         ReaderStripLayout.isFoldedIntoMenu(control, in: stripTier)
     }
 
+    /// The end of the item's own article, still unfinished. A followed link
+    /// has an end too, but reaching it does not finish this item.
+    private var isAtEndOfArticle: Bool {
+        showsReaderContent && vm.navigatedWebURL == nil
+            && vm.item.finishedAt == nil && vm.liveReadingProgress >= 0.97
+    }
+
     /// Non-empty trimmed selection from either web mode, or nil.
     var body: some View {
+        panel
+            .finishReadingSheet(item: vm.item, isPresented: $showFinish, onOpenItem: vm.onNavigateToItem)
+    }
+
+    private var panel: some View {
         VStack(spacing: 0) {
             // Slim navigation bar
             HStack(spacing: Spacing.sm) {
@@ -251,8 +264,11 @@ struct ItemReaderWebViewPanel: View {
                         vm: vm,
                         selection: selection,
                         selectionGeometry: vm.webSelectionGeometry,
-                        onWrite: { resolveCaptureState() }
+                        onWrite: { resolveCaptureState() },
+                        focusTrigger: focusTrigger
                     )
+                } else if isAtEndOfArticle {
+                    FinishReadingButton { showFinish = true }
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -917,6 +933,10 @@ struct ItemReaderWebViewPanel: View {
                 .pickerStyle(.inline)
             }
 
+            Section {
+                Button("Finish\u{2026}", systemImage: "checkmark") { showFinish = true }
+            }
+
             if inMenu(.reflect) || inMenu(.openInBrowser) || inMenu(.fullScreen) {
                 Section {
                     if inMenu(.reflect) {
@@ -1145,6 +1165,7 @@ struct HighlightActionBarOverlay: View {
     /// browsing captures that page into the library, so whoever owns the page's
     /// identity (the capture FAB, the highlight marks) needs to re-resolve.
     var onWrite: (() -> Void)? = nil
+    var focusTrigger: () -> Void = {}
 
     var body: some View {
         if let selectionGeometry {
@@ -1164,6 +1185,14 @@ struct HighlightActionBarOverlay: View {
         HighlightActionBar(
             onHighlight: {
                 vm.addHighlight(selection)
+                onWrite?()
+            },
+            onWriteAbout: {
+                vm.openReflectionEditor(
+                    type: .keyInsight, content: "", highlight: selection, focusTrigger: focusTrigger
+                )
+                vm.webSelectedText = nil
+                vm.webSelectionGeometry = nil
                 onWrite?()
             }
         )
@@ -1227,6 +1256,8 @@ struct SelectionAnchorLayout: Layout {
 /// Shared by the desktop web panel and the iOS mobile reader.
 struct HighlightActionBar: View {
     var onHighlight: () -> Void
+    /// Marks the selection and opens the editor on it.
+    var onWriteAbout: (() -> Void)? = nil
 
     #if os(iOS)
     private static let minTargetSize: CGFloat = 44
@@ -1242,6 +1273,12 @@ struct HighlightActionBar: View {
                 action: onHighlight
             )
             .help("Save selection as a highlight")
+
+            if let onWriteAbout {
+                Divider().frame(height: 16)
+                barButton(title: "Write", systemImage: "square.and.pencil", action: onWriteAbout)
+                    .help("Save selection and write about it")
+            }
         }
         .background(Color.bgCard)
         .clipShape(RoundedRectangle(cornerRadius: Radius.control))

@@ -18,6 +18,12 @@ private enum Key {
     static let summary = "summary"
     static let readingProgress = "readingProgress"
     static let readTimeMinutes = "readTimeMinutes"
+    static let deskedAt = "deskedAt"
+    static let finishedAt = "finishedAt"
+    static let sentenceBlockID = "sentenceBlockID"
+
+    // Boards
+    static let boardThinkingFor = "boardThinkingFor"
 
     // Feed
     static let feedSourceID = "feedSourceID"
@@ -68,6 +74,15 @@ extension Item {
 
     private func setFlag(_ key: String, _ isOn: Bool) {
         metadata[key] = isOn ? "true" : nil
+    }
+
+    /// A stored date: ISO 8601 to the second, the key absent when nil.
+    private func date(_ key: String) -> Date? {
+        metadata[key].flatMap { try? Date.ISO8601FormatStyle().parse($0) }
+    }
+
+    private func setDate(_ key: String, _ date: Date?) {
+        metadata[key] = date.map { $0.formatted(.iso8601) }
     }
 
     // MARK: - AI provenance
@@ -165,6 +180,35 @@ extension Item {
     var readTimeMinutes: Int? {
         get { metadata[Key.readTimeMinutes].flatMap { Int($0) } }
         set { metadata[Key.readTimeMinutes] = newValue.map { String($0) } }
+    }
+
+    /// When this was put on the desk or last opened from it; nil when it is
+    /// not there. See `ReadingDesk`.
+    var deskedAt: Date? {
+        get { date(Key.deskedAt) }
+        set { setDate(Key.deskedAt, newValue) }
+    }
+
+    /// When the user finished reading this. Independent of `status`: a
+    /// finished piece stays in its boards.
+    var finishedAt: Date? {
+        get { date(Key.finishedAt) }
+        set { setDate(Key.finishedAt, newValue) }
+    }
+
+    /// The reflection holding the sentence written on finishing.
+    var sentenceBlockID: UUID? {
+        get { metadata[Key.sentenceBlockID].flatMap(UUID.init(uuidString:)) }
+        set { metadata[Key.sentenceBlockID] = newValue?.uuidString }
+    }
+
+    // MARK: - Boards
+
+    /// Set on the one note that keeps the user's positions on a board: the
+    /// board's id. See `BoardThinking`.
+    var boardThinkingFor: UUID? {
+        get { metadata[Key.boardThinkingFor].flatMap(UUID.init(uuidString:)) }
+        set { metadata[Key.boardThinkingFor] = newValue?.uuidString }
     }
 
     // MARK: - Feed / Newsletter

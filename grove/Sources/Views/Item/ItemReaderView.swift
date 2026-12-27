@@ -48,9 +48,12 @@ struct ItemReaderView: View {
                 // A document reads in PDFKit, in the pane the web view would
                 // have occupied — the rail beside it does not move for it.
                 readerPaneLayout(vm: vm) {
-                    PDFReaderPanel(item: vm.item) {
-                        withAnimation(.easeOut(duration: 0.2)) { vm.showPDFReader = false }
-                    }
+                    PDFReaderPanel(
+                        item: vm.item,
+                        onExit: { withAnimation(.easeOut(duration: 0.2)) { vm.showPDFReader = false } },
+                        onTextSelected: { vm.webSelectedText = $0 },
+                        onOpenItem: vm.onNavigateToItem
+                    )
                 }
             } else if vm.showArticleWebView, let url = vm.readerWebURL {
                 readerPaneLayout(vm: vm) {
@@ -65,15 +68,14 @@ struct ItemReaderView: View {
         .overlay(alignment: .bottom) {
             // Native-content highlight actions. The web panel shows its own
             // bar internally, so this only covers non-web selections.
-            // The web panel shows its own bar internally, and the PDF pane has
-            // no highlight wiring yet — neither takes this one.
-            if !vm.showArticleWebView, !vm.showPDFReader, let selection = vm.highlightableSelection {
-                HighlightActionBarOverlay(vm: vm, selection: selection)
+            // The PDF pane reports its selection here and takes this bar.
+            if !vm.showArticleWebView, let selection = vm.highlightableSelection {
+                HighlightActionBarOverlay(vm: vm, selection: selection, focusTrigger: focusReflectionEditor)
             }
         }
         .animation(
             .easeOut(duration: 0.15),
-            value: !vm.showArticleWebView && !vm.showPDFReader && vm.highlightableSelection != nil
+            value: !vm.showArticleWebView && vm.highlightableSelection != nil
         )
         .onAppear {
             vm.migrateLegacyOverviewIfNeeded()
@@ -102,6 +104,7 @@ struct ItemReaderView: View {
         }
         .onChange(of: vm.showPDFReader) {
             isPDFSurfaceActive?.wrappedValue = vm.showPDFReader
+            vm.webSelectedText = nil
         }
         .onChange(of: vm.isPDFItem) { _, isPDF in
             // The metadata enricher can discover a PDF after the reader has

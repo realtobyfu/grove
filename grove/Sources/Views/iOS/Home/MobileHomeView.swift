@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// iOS Today screen — capture, then the inbox.
+/// iOS Today screen — capture, the desk, then the inbox.
 struct MobileHomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -10,6 +10,8 @@ struct MobileHomeView: View {
 
     @Environment(iPadReaderCoordinator.self) private var readerCoordinator: iPadReaderCoordinator?
     @State private var itemToAssign: Item?
+    /// A desk piece pushed onto this stack, where no pane is there to open it in.
+    @State private var deskItem: Item?
 
     var onOpenItem: ((Item) -> Void)? = nil
     var selectedItem: Binding<Item?>? = nil
@@ -34,6 +36,19 @@ struct MobileHomeView: View {
             .listSectionSeparator(.hidden)
             .listRowBackground(Color.bgPrimary)
 
+            Section {
+                DeskSection(items: allItemsByDate, onOpen: open)
+                    .listRowInsets(EdgeInsets(
+                        top: Spacing.sm,
+                        leading: LayoutDimensions.contentPaddingH,
+                        bottom: Spacing.lg,
+                        trailing: LayoutDimensions.contentPaddingH
+                    ))
+            }
+            .listRowSeparator(.hidden)
+            .listSectionSeparator(.hidden)
+            .listRowBackground(Color.bgPrimary)
+
             inboxSection
         }
         .listStyle(.plain)
@@ -42,6 +57,9 @@ struct MobileHomeView: View {
         .navigationTitle("Today")
         .navigationDestination(for: MobileItemRoute.self) { route in
             MobileItemRouteDestinationView(route: route)
+        }
+        .navigationDestination(item: $deskItem) { item in
+            MobileItemReaderView(item: item)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -172,6 +190,22 @@ struct MobileHomeView: View {
             let board = Board(title: cleaned)
             modelContext.insert(board)
             assignToBoard(item, board: board)
+        }
+    }
+
+    /// Opens an item the way `openItemRow` does, for content that has its
+    /// own buttons.
+    private func open(_ item: Item) {
+        if let onOpenItem {
+            onOpenItem(item)
+        } else if let selectedItem, let openedItem {
+            selectedItem.wrappedValue = item
+            openedItem.wrappedValue = item
+        } else if let readerCoordinator {
+            readerCoordinator.selectedItem = item
+            readerCoordinator.openedItem = item
+        } else {
+            deskItem = item
         }
     }
 

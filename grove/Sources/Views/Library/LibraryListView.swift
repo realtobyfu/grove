@@ -92,6 +92,7 @@ struct LibraryListView: View {
         } label: {
             Label("Discuss", systemImage: "bubble.left.and.bubble.right")
         }
+        DeskMenuItems(item: item)
         Divider()
         Button {
             toggleArchive(for: item)
