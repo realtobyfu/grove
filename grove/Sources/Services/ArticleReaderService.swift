@@ -155,9 +155,7 @@ final class ArticleReaderService: ArticleReaderServiceProtocol, Sendable {
     // MARK: - Disk Cache
 
     private nonisolated var cacheDirectory: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return support.appendingPathComponent("GroveReaderCache", isDirectory: true)
+        TestHost.supportDirectory.appendingPathComponent("GroveReaderCache", isDirectory: true)
     }
 
     private nonisolated func cacheURL(for itemID: UUID) -> URL {

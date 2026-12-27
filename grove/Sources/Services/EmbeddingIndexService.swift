@@ -43,9 +43,7 @@ actor EmbeddingIndexService {
         if let cacheURL {
             self.cacheURL = cacheURL
         } else {
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? FileManager.default.temporaryDirectory
-            self.cacheURL = support.appendingPathComponent("Grove", isDirectory: true)
+            self.cacheURL = TestHost.supportDirectory.appendingPathComponent("Grove", isDirectory: true)
                 .appendingPathComponent("embedding-index.json")
         }
     }

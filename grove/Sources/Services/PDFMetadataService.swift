@@ -30,9 +30,7 @@ enum PDFMetadataService {
     // MARK: - Cache
 
     private static var cacheDirectory: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return support.appendingPathComponent("GrovePDFCache", isDirectory: true)
+        TestHost.supportDirectory.appendingPathComponent("GrovePDFCache", isDirectory: true)
     }
 
     private static func cacheURL(for itemID: UUID) -> URL {
