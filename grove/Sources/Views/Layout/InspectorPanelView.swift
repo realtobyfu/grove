@@ -24,10 +24,6 @@ struct InspectorPanelView: View {
                 connectionsSection
                 Divider().padding(.horizontal)
                 backlinksSection
-                if item.type == .article {
-                    Divider().padding(.horizontal)
-                    discussionSuggestionsSection
-                }
 
                 Spacer()
             }
@@ -338,35 +334,6 @@ struct InspectorPanelView: View {
     private func deleteConnection(_ connection: Connection) {
         let viewModel = ItemViewModel(modelContext: modelContext)
         viewModel.deleteConnection(connection)
-    }
-
-    // MARK: - Discussion Suggestions Section
-
-    private var discussionSuggestionsSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            Button {
-                item.isIncludedInDiscussionSuggestions.toggle()
-                item.updatedAt = .now
-                try? modelContext.save()
-
-                Task { @MainActor in
-                    let allItems: [Item] = modelContext.fetchAll()
-                    await ConversationStarterService.shared.forceRefresh(items: allItems)
-                }
-            } label: {
-                HStack(spacing: Spacing.xsm) {
-                    Image(systemName: item.isIncludedInDiscussionSuggestions ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 14))
-                        .foregroundStyle(item.isIncludedInDiscussionSuggestions ? Color.textPrimary : Color.textTertiary)
-                    Text("Include in discussion suggestions")
-                        .font(.groveBodySmall)
-                        .foregroundStyle(item.isIncludedInDiscussionSuggestions ? Color.textPrimary : Color.textSecondary)
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal)
-            .help("Include or exclude this article from discussion suggestions.")
-        }
     }
 }
 

@@ -274,18 +274,6 @@ struct ItemOverviewTests {
         #expect(!moved.canReplaceOverview)
     }
 
-    @Test func theRefreshCheckMigratesALegacyItemBeforeDeciding() throws {
-        let context = try makeInMemoryModelContext()
-        let legacy = makeLegacyItem(content: generated)
-        context.insert(legacy)
-        try context.save()
-
-        let enricher = ItemMetadataEnricher()
-        #expect(!enricher.overviewMayBeReplaced(itemID: legacy.id, context: context))
-        #expect(legacy.overview == generated)
-        #expect(legacy.content == original)
-    }
-
     // MARK: - Refreshing metadata
 
     private func makeEnricher(_ metadata: URLMetadata) -> ItemMetadataEnricher {

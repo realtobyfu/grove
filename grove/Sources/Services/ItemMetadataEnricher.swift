@@ -346,88 +346,10 @@ final class ItemMetadataEnricher {
         return (metadata.title, metadata.description, metadata.bodyText)
     }
 
-    /// Full enrichment pass for a newsletter issue promoted into the
-    /// library: fetch real page metadata, then generate an overview with
-    /// the configured LLM (Apple Intelligence by default). If no LLM is
-    /// available, the page's own metadata description remains as content.
+    /// Fetches real page metadata for a feed issue promoted into the library,
+    /// which until then only carried the feed's excerpt.
     func enrichPromotedIssue(itemID: UUID, urlString: String, context: ModelContext) async {
-        let (title, description, bodyText) = await enrichURLItem(
-            itemID: itemID,
-            urlString: urlString,
-            context: context
-        )
-
-        let descriptor = FetchDescriptor<Item>(predicate: #Predicate { $0.id == itemID })
-        let itemTitle = (try? context.fetch(descriptor).first)?.title ?? title ?? ""
-
-        await generateOverview(
-            itemID: itemID,
-            context: context,
-            title: itemTitle,
-            description: description,
-            bodyText: bodyText
-        )
-    }
-
-    /// Generates a multi-paragraph overview/summary for an article using the LLM.
-    /// Stores the result in `item.overview`; `item.content` stays as it was.
-    func generateOverview(
-        itemID: UUID,
-        context: ModelContext,
-        title: String,
-        description: String?,
-        bodyText: String?
-    ) async {
-        // An overview that may hold the user's words is never regenerated
-        // over; checked before spending a request and again before writing.
-        guard overviewMayBeReplaced(itemID: itemID, context: context) else { return }
-        guard LLMServiceConfig.isConfigured else { return }
-
-        let sourceText = bodyText ?? description ?? ""
-        guard sourceText.count > 20 else { return }
-
-        let systemPrompt = """
-        You are a knowledge-management assistant. Given an article's title and text, \
-        write a concise overview (2-3 short paragraphs) that captures the key ideas, \
-        arguments, and takeaways. Write in plain prose, no bullet points or headers. \
-        Return only the overview text, nothing else.
-        """
-
-        let userPrompt = """
-        Title: \(title)
-
-        Article text:
-        \(String(sourceText.prefix(4000)))
-        """
-
-        let provider = LLMServiceConfig.makeProvider()
-        guard let result = await provider.complete(
-            system: systemPrompt,
-            user: userPrompt,
-            service: "overview"
-        ) else { return }
-
-        let overview = result.content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !overview.isEmpty else { return }
-
-        let descriptor = FetchDescriptor<Item>(predicate: #Predicate { $0.id == itemID })
-        guard let item = try? context.fetch(descriptor).first,
-              overviewMayBeReplaced(itemID: itemID, context: context) else { return }
-
-        item.recordOverview(overview)
-        item.updatedAt = .now
-        try? context.save()
-    }
-
-    /// Brings an old-shape item up to date first, since migration decides
-    /// where its text lives, then asks whether a new overview may go in.
-    func overviewMayBeReplaced(itemID: UUID, context: ModelContext) -> Bool {
-        let descriptor = FetchDescriptor<Item>(predicate: #Predicate { $0.id == itemID })
-        guard let item = try? context.fetch(descriptor).first else { return false }
-        if item.migrateLegacyOverviewIfNeeded() {
-            try? context.save()
-        }
-        return item.canReplaceOverview
+        _ = await enrichURLItem(itemID: itemID, urlString: urlString, context: context)
     }
 
     /// After metadata enrichment, extract a summary fallback from the overview if needed.

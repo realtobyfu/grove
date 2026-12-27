@@ -365,8 +365,7 @@ struct NewsletterInboxView: View {
 
     /// Promote an issue into the library: it stops being an ephemeral feed
     /// suggestion and joins the normal item lifecycle (boards, resurfacing).
-    /// Kept issues get real content backfilled — page metadata plus an
-    /// overview from the configured LLM (Apple Intelligence by default).
+    /// Kept issues get their page metadata backfilled.
     private func keep(_ item: Item) {
         item.promoteFromFeedSuggestionIfNeeded()
         try? modelContext.save()

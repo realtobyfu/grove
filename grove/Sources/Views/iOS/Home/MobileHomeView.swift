@@ -1,19 +1,13 @@
 import SwiftUI
 import SwiftData
 
-/// iOS Today screen — capture, the inbox, then the one Think Next card.
+/// iOS Today screen — capture, then the inbox.
 struct MobileHomeView: View {
-    private static let maxDiscussionCards = 1
-
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Recently touched items for starter generation. Sorted by `updatedAt`:
-    /// `lastEngagedAt` stopped being written when resurfacing was retired.
-    @Query(sort: \Item.updatedAt, order: .reverse) private var allItems: [Item]
     @Query(sort: \Item.createdAt, order: .reverse) private var allItemsByDate: [Item]
     @Query(sort: \Board.sortOrder) private var boards: [Board]
 
-    @Environment(ConversationStarterService.self) private var starterService
     @Environment(iPadReaderCoordinator.self) private var readerCoordinator: iPadReaderCoordinator?
     @State private var itemToAssign: Item?
 
@@ -23,10 +17,6 @@ struct MobileHomeView: View {
 
     private var inboxItems: [Item] {
         allItemsByDate.filter { $0.status == .inbox && !$0.isFeedSuggestion }
-    }
-
-    private var discussionBubbles: [PromptBubble] {
-        Array(starterService.bubbles.prefix(Self.maxDiscussionCards))
     }
 
     var body: some View {
@@ -45,7 +35,6 @@ struct MobileHomeView: View {
             .listRowBackground(Color.bgPrimary)
 
             inboxSection
-            discussionSuggestionsSection
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -68,15 +57,6 @@ struct MobileHomeView: View {
         }
         .sheet(item: $itemToAssign) { item in
             boardPickerSheet(for: item)
-        }
-        .task {
-            await starterService.refresh(items: allItems)
-        }
-        .onChange(of: allItems.count) { _, newCount in
-            guard newCount > 0, starterService.bubbles.isEmpty else { return }
-            Task {
-                await starterService.forceRefresh(items: allItems)
-            }
         }
     }
 
@@ -120,26 +100,6 @@ struct MobileHomeView: View {
                 }
             } header: {
                 Text("Inbox")
-                    .sectionHeaderStyle()
-            }
-        }
-    }
-
-    // MARK: - Discussion suggestions
-
-    @ViewBuilder
-    private var discussionSuggestionsSection: some View {
-        if let bubble = discussionBubbles.first {
-            Section {
-                StarterCard(
-                    bubble: bubble,
-                    onOpenChat: { startConversation(with: bubble) },
-                    onStartWriting: { startWriting(with: bubble.prompt) },
-                    onDismiss: { starterService.dismiss(bubble, in: modelContext) }
-                )
-                .listRowBackground(Color.bgPrimary)
-            } header: {
-                Text("Think Next")
                     .sectionHeaderStyle()
             }
         }
@@ -213,37 +173,6 @@ struct MobileHomeView: View {
             modelContext.insert(board)
             assignToBoard(item, board: board)
         }
-    }
-
-    // MARK: - Conversation actions
-
-    private func startConversation(with bubble: PromptBubble) {
-        openConversation(
-            with: bubble.prompt,
-            seedItemIDs: bubble.clusterItemIDs
-        )
-    }
-
-    private func startWriting(with prompt: String?) {
-        let cleanedPrompt = prompt?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let cleanedPrompt, !cleanedPrompt.isEmpty else {
-            NotificationCenter.default.post(name: .groveNewNote, object: nil)
-            return
-        }
-        NotificationCenter.default.post(name: .groveNewNoteWithPrompt, object: cleanedPrompt)
-    }
-
-    private func openConversation(with prompt: String, seedItemIDs: [UUID] = []) {
-        NotificationCenter.default.postConversationPrompt(
-            ConversationPromptPayload(
-                prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
-                seedItemIDs: seedItemIDs,
-                // Starters are assistant-voiced questions the user answers
-                // ("What's worth thinking through?"), so the prompt opens the
-                // conversation as the assistant, not as the user's own message.
-                injectionMode: .asAssistantGreeting
-            )
-        )
     }
 
     @ViewBuilder

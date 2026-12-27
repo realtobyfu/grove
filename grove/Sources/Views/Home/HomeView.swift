@@ -4,25 +4,16 @@ import SwiftData
 // MARK: - HomeView
 
 struct HomeView: View {
-    private static let maxDiscussionCards = 1
-
     @Binding var selectedItem: Item?
     @Binding var openedItem: Item?
-    @Environment(\.modelContext) private var modelContext
     @Query(sort: \Item.updatedAt, order: .reverse) private var allItems: [Item]
 
-    @State private var starterService = ConversationStarterService.shared
     @State private var isInboxCollapsed = false
-    @State private var isDiscussionCollapsed = false
 
     /// Personal captures only — newsletter issues live in the Newsletters
     /// section and must not inflate the inbox badge.
     private var inboxCount: Int {
         allItems.filter { $0.status == .inbox && !$0.isFeedSuggestion }.count
-    }
-
-    private var discussionBubbles: [PromptBubble] {
-        Array(starterService.bubbles.prefix(Self.maxDiscussionCards))
     }
 
     var body: some View {
@@ -39,15 +30,6 @@ struct HomeView: View {
                 )
                 .padding(.bottom, Spacing.xl)
 
-                HomeDiscussionSection(
-                    discussionBubbles: discussionBubbles,
-                    isCollapsed: $isDiscussionCollapsed,
-                    onOpenChat: { startDialectic(with: $0) },
-                    onStartWriting: { startWriting(with: $0.prompt) },
-                    onDismissBubble: { starterService.dismiss($0, in: modelContext) }
-                )
-                .padding(.bottom, Spacing.xl)
-
                 Spacer(minLength: Spacing.xxxl)
             }
             .padding(.horizontal, LayoutDimensions.contentPaddingH)
@@ -56,40 +38,6 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.bgPrimary)
         .navigationTitle("")
-        .task {
-            await starterService.refresh(items: allItems)
-        }
-    }
-
-    // MARK: - Starter Actions
-
-    private func openConversation(with prompt: String, seedItemIDs: [UUID] = []) {
-        NotificationCenter.default.postConversationPrompt(
-            ConversationPromptPayload(
-                prompt: prompt,
-                seedItemIDs: seedItemIDs,
-                // Starters are assistant-voiced questions the user answers, so the
-                // prompt opens the conversation as the assistant, not the user.
-                injectionMode: .asAssistantGreeting
-            )
-        )
-    }
-
-    private func startWriting(with prompt: String?) {
-        guard let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            NotificationCenter.default.post(name: .groveNewNote, object: nil)
-            return
-        }
-        NotificationCenter.default.post(name: .groveNewNoteWithPrompt, object: prompt)
-    }
-
-    private func startDialectic(with bubble: PromptBubble) {
-        let prompt = bubble.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !prompt.isEmpty else {
-            openConversation(with: "")
-            return
-        }
-        openConversation(with: prompt, seedItemIDs: bubble.clusterItemIDs)
     }
 }
 

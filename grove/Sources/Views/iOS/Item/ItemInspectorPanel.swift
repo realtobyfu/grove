@@ -78,11 +78,6 @@ struct ItemInspectorPanel: View {
 
                     Divider()
                     summarySection
-
-                    if item.type == .article {
-                        Divider()
-                        discussionSuggestionsToggle
-                    }
                 }
                 .padding(.horizontal, LayoutDimensions.inspectorPaddingH)
                 .padding(.top, Spacing.sm)
@@ -500,28 +495,6 @@ struct ItemInspectorPanel: View {
         }
     }
 
-    // MARK: - Discussion suggestions
-
-    private var discussionSuggestionsToggle: some View {
-        Button {
-            item.isIncludedInDiscussionSuggestions.toggle()
-            item.updatedAt = .now
-            try? modelContext.save()
-        } label: {
-            HStack(spacing: Spacing.sm) {
-                Image(systemName: item.isIncludedInDiscussionSuggestions ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(item.isIncludedInDiscussionSuggestions ? Color.textPrimary : Color.textTertiary)
-                Text("Include in discussion suggestions")
-                    .font(.groveBody)
-                    .foregroundStyle(item.isIncludedInDiscussionSuggestions ? Color.textPrimary : Color.textSecondary)
-            }
-            .frame(minHeight: LayoutDimensions.minTouchTarget)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
     // MARK: - Section header
 
     private func sectionHeader<Accessory: View>(
@@ -551,11 +524,10 @@ struct ItemInspectorPanel: View {
         try? modelContext.save()
 
         let itemID = item.id
-        let fallbackTitle = item.title
         let enricher = ItemMetadataEnricher()
         let tagger = ItemAutoTagger()
 
-        let metadata = await enricher.enrichURLItem(
+        _ = await enricher.enrichURLItem(
             itemID: itemID,
             urlString: sourceURL,
             context: modelContext,
@@ -566,13 +538,6 @@ struct ItemInspectorPanel: View {
         enricher.markSummaryReviewIfNeeded(itemID: itemID, context: modelContext)
 
         if item.type == .article {
-            await enricher.generateOverview(
-                itemID: itemID,
-                context: modelContext,
-                title: metadata.title ?? fallbackTitle,
-                description: metadata.description,
-                bodyText: metadata.bodyText
-            )
             enricher.extractSummaryFallback(itemID: itemID, context: modelContext)
             enricher.markSummaryReviewIfNeeded(itemID: itemID, context: modelContext)
         }

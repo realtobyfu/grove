@@ -41,7 +41,7 @@ struct AISettingsView: View {
 
                 statusRow
 
-                Text("Chat, conversation starters, auto-tagging, and article overviews.")
+                Text("Chat, tags, one-line summaries, and board suggestions.")
                     .font(.groveBodySmall)
                     .foregroundStyle(Color.textSecondary)
             }

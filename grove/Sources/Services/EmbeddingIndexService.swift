@@ -114,27 +114,6 @@ actor EmbeddingIndexService {
             .map { $0 }
     }
 
-    /// High-similarity pairs among the given item IDs, for tension detection.
-    /// Pairs are only formed within a shared language space.
-    func similarPairs(among ids: [UUID], minScore: Double = 0.7, limit: Int = 40) -> [(a: UUID, b: UUID, score: Double)] {
-        loadIfNeeded()
-        let candidates = ids.compactMap { id in
-            entries[id].map { (id: id, language: $0.language, vector: $0.vector) }
-        }
-
-        var pairs: [(a: UUID, b: UUID, score: Double)] = []
-        for i in 0..<candidates.count {
-            for j in (i + 1)..<candidates.count {
-                guard candidates[i].language == candidates[j].language else { continue }
-                let score = Self.cosineSimilarity(candidates[i].vector, candidates[j].vector)
-                if score >= minScore {
-                    pairs.append((a: candidates[i].id, b: candidates[j].id, score: score))
-                }
-            }
-        }
-        return Array(pairs.sorted { $0.score > $1.score }.prefix(limit))
-    }
-
     func vector(for id: UUID) -> [Double]? {
         loadIfNeeded()
         return entries[id]?.vector

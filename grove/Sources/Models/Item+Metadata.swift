@@ -45,7 +45,8 @@ private enum Key {
 
     // Suggestions
     static let suggestionDismissed = "suggestionDismissed"
-    static let excludeFromDiscussionSuggestions = "excludeFromDiscussionSuggestions"
+    // "excludeFromDiscussionSuggestions" was used by conversation starters,
+    // now removed. Old items may still carry it; do not reuse the name.
     static let suggestedBoard = "suggestedBoard"
     static let pendingBoardSuggestion = "pendingBoardSuggestion"
     static let suggestedBoardMode = "suggestedBoardMode"
@@ -302,19 +303,6 @@ extension Item {
     var isSuggestionDismissed: Bool {
         get { flag(Key.suggestionDismissed) }
         set { setFlag(Key.suggestionDismissed, newValue) }
-    }
-
-    /// Whether this item should be considered by discussion suggestion generation.
-    /// Only article items can opt out; all other types are always included.
-    var isIncludedInDiscussionSuggestions: Bool {
-        get {
-            guard type == .article else { return true }
-            return !flag(Key.excludeFromDiscussionSuggestions)
-        }
-        set {
-            guard type == .article else { return }
-            setFlag(Key.excludeFromDiscussionSuggestions, !newValue)
-        }
     }
 
     /// The last suggested board name. Outlives `pendingBoardSuggestion`, which

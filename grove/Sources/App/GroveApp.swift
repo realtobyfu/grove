@@ -9,7 +9,6 @@ struct GroveApp: App {
     let modelContainer: ModelContainer
     @State private var syncService: SyncService
     @State private var onboardingService = OnboardingService.shared
-    @State private var conversationStarterService = ConversationStarterService.shared
     @State private var feedFetchService = FeedFetchService.shared
     #if os(iOS)
     @State private var deepLinkRouter = DeepLinkRouter()
@@ -60,7 +59,6 @@ struct GroveApp: App {
                     #endif
                     let items: [Item] = context.fetchAll()
                     await EmbeddingIndexService.shared.indexItems(items.map(EmbeddingIndexService.snapshot))
-                    await TensionDetectionService(modelContext: context).runIfDue()
                     await refreshFeedPipeline()
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -69,7 +67,6 @@ struct GroveApp: App {
                 }
                 .environment(syncService)
                 .environment(onboardingService)
-                .environment(conversationStarterService)
                 .environment(feedFetchService)
                 .tint(Color.textPrimary)
         }
@@ -109,7 +106,6 @@ struct GroveApp: App {
             .frame(width: 640, height: 500)
             .tint(Color.textPrimary)
             .environment(onboardingService)
-            .environment(conversationStarterService)
             .environment(feedFetchService)
             .environment(syncService)
         }
@@ -131,7 +127,6 @@ struct GroveApp: App {
                     #endif
                     let items: [Item] = context.fetchAll()
                     await EmbeddingIndexService.shared.indexItems(items.map(EmbeddingIndexService.snapshot))
-                    await TensionDetectionService(modelContext: context).runIfDue()
                     await refreshFeedPipeline()
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -144,7 +139,6 @@ struct GroveApp: App {
                 }
                 .environment(deepLinkRouter)
                 .environment(onboardingService)
-                .environment(conversationStarterService)
                 .environment(feedFetchService)
                 .tint(Color.textPrimary)
         }

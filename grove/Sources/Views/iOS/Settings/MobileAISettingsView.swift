@@ -40,7 +40,7 @@ struct MobileAISettingsView: View {
 
                 statusRow
 
-                Text("Turns off Chat, conversation starters, auto-tagging, and article overviews.")
+                Text("Turns off Chat, tags, one-line summaries, and board suggestions.")
                     .font(.groveBodySmall)
                     .foregroundStyle(Color.textSecondary)
             }

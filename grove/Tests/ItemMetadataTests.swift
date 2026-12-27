@@ -219,29 +219,6 @@ struct ItemMetadataTests {
         expectString(\.suggestedBoardReason, storedAs: "suggestedBoardReason")
     }
 
-    /// The flag stores the opposite of the accessor: "true" means excluded.
-    @Test func discussionExclusionIsStoredInverted() {
-        let item = makeItem(type: .article)
-        #expect(item.isIncludedInDiscussionSuggestions == true)
-
-        item.isIncludedInDiscussionSuggestions = false
-        #expect(item.metadata["excludeFromDiscussionSuggestions"] == "true")
-        item.isIncludedInDiscussionSuggestions = true
-        #expect(item.metadata["excludeFromDiscussionSuggestions"] == nil)
-
-        item.metadata["excludeFromDiscussionSuggestions"] = "true"
-        #expect(item.isIncludedInDiscussionSuggestions == false)
-    }
-
-    @Test func onlyArticlesCanOptOutOfDiscussionSuggestions() {
-        let note = makeItem(type: .note)
-        note.isIncludedInDiscussionSuggestions = false
-        #expect(note.metadata["excludeFromDiscussionSuggestions"] == nil)
-
-        note.metadata["excludeFromDiscussionSuggestions"] = "true"
-        #expect(note.isIncludedInDiscussionSuggestions == true)
-    }
-
     @Test func suggestedBoardModeStoresRawValue() {
         let item = makeItem()
         #expect(item.suggestedBoardMode == nil)

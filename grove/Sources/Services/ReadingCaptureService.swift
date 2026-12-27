@@ -113,7 +113,7 @@ enum ReadingCapture {
     }
 
     /// Writing is keeping: promote a feed suggestion into the library and
-    /// backfill real content (page metadata + an LLM overview) for issues
+    /// backfill the page metadata for issues
     /// that only ever carried a feed excerpt.
     static func promoteAfterWriting(_ host: Item, in context: ModelContext) {
         let wasSuggestion = host.isFeedSuggestion
