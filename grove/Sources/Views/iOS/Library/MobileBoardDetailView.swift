@@ -31,6 +31,8 @@ struct MobileBoardDetailView: View {
     @State private var draggingItemID: UUID?
     @State private var itemToDelete: Item?
     @State private var showCapture = false
+    /// The source of a passage, pushed onto this stack in compact width.
+    @State private var passageSource: Item?
 
     private var isRegularSplitMode: Bool {
         horizontalSizeClass == .regular && (selectedItem != nil || openedItem != nil || readerCoordinator != nil)
@@ -99,7 +101,9 @@ struct MobileBoardDetailView: View {
 
     var body: some View {
         Group {
-            if isRegularSplitMode {
+            if viewMode == .passages {
+                BoardPassagesView(board: board, onOpenItem: openFromPassages)
+            } else if isRegularSplitMode {
                 splitBoardLayout
             } else {
                 compactBoardLayout
@@ -113,6 +117,9 @@ struct MobileBoardDetailView: View {
         .navigationTitle(board.title)
         .navigationDestination(for: MobileItemRoute.self) { route in
             MobileItemRouteDestinationView(route: route)
+        }
+        .navigationDestination(item: $passageSource) { item in
+            MobileItemReaderView(item: item)
         }
         .toolbar {
             toolbarCluster
@@ -199,6 +206,10 @@ struct MobileBoardDetailView: View {
                         itemContextMenu: { item in AnyView(itemContextMenu(for: item)) },
                         onMove: moveListItems
                     )
+                case .passages:
+                    // Shown by `body`, which also covers a board with no
+                    // active items.
+                    EmptyView()
                 }
             }
         }
@@ -282,10 +293,25 @@ struct MobileBoardDetailView: View {
             }
 
             if isRegularSplitMode {
-                Button {
-                    viewMode = viewMode == .grid ? .list : .grid
+                Menu {
+                    Picker("View", selection: $viewMode) {
+                        ForEach(BoardViewMode.allCases, id: \.self) { mode in
+                            Label(mode.label, systemImage: mode.iconName).tag(mode)
+                        }
+                    }
                 } label: {
-                    Label(viewMode == .grid ? "List" : "Grid", systemImage: viewMode.iconName)
+                    Label("View", systemImage: viewMode.iconName)
+                }
+            } else {
+                // The compact board has one card layout, so this is a switch.
+                Button {
+                    viewMode = viewMode == .passages ? .grid : .passages
+                } label: {
+                    Label(
+                        viewMode == .passages ? "Items" : "Passages",
+                        systemImage: viewMode == .passages
+                            ? BoardViewMode.grid.iconName : BoardViewMode.passages.iconName
+                    )
                 }
             }
 
@@ -334,6 +360,14 @@ struct MobileBoardDetailView: View {
             itemToDelete = item
         } label: {
             Label("Delete Item", systemImage: "trash")
+        }
+    }
+
+    private func openFromPassages(_ item: Item) {
+        if isRegularSplitMode || onOpenItem != nil {
+            openItem(item)
+        } else {
+            passageSource = item
         }
     }
 

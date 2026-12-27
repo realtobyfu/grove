@@ -7,11 +7,21 @@ import SwiftData
 enum BoardViewMode: String, CaseIterable, Sendable {
     case grid
     case list
+    case passages
+
+    var label: String {
+        switch self {
+        case .grid: "Grid"
+        case .list: "List"
+        case .passages: "Passages"
+        }
+    }
 
     var iconName: String {
         switch self {
         case .grid: "square.grid.2x2"
         case .list: "list.bullet"
+        case .passages: "text.quote"
         }
     }
 }
@@ -64,7 +74,9 @@ struct BoardDetailView: View {
         VStack(spacing: 0) {
             CaptureBarView(currentBoardID: board.id)
 
-            if effectiveItems.isEmpty {
+            // Passages also come from archived items, so an empty grid does
+            // not mean an empty page.
+            if effectiveItems.isEmpty, viewMode != .passages {
                 headerView.emptyState
             } else {
                 BoardItemListView(

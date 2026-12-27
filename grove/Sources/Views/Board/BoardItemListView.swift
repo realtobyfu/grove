@@ -46,6 +46,11 @@ struct BoardItemListView: View {
                 itemContextMenu: { item in AnyView(itemContextMenu(for: item)) },
                 onMove: onMoveList
             )
+        case .passages:
+            BoardPassagesView(board: board) { item in
+                selectedItem = item
+                openedItem = item
+            }
         }
     }
 
@@ -78,6 +83,8 @@ struct BoardItemListView: View {
                 Label("Open in Browser", systemImage: "safari")
             }
         }
+
+        DeskMenuItems(item: item)
 
         Divider()
 

@@ -56,14 +56,16 @@ struct BoardDetailHeaderView {
         .help("Sort items (\(sortOption.rawValue))")
     }
 
-    var viewModeButton: some View {
-        Button {
-            viewMode = viewMode == .grid ? .list : .grid
-        } label: {
-            Label(viewMode == .grid ? "List" : "Grid", systemImage: viewMode.iconName)
+    var viewModePicker: some View {
+        Picker("View", selection: $viewMode) {
+            ForEach(BoardViewMode.allCases, id: \.self) { mode in
+                Label(mode.label, systemImage: mode.iconName).tag(mode)
+            }
         }
-        .buttonStyle(.grove(.secondary, size: .compact))
-        .help(viewMode == .grid ? "Switch to list view" : "Switch to grid view")
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("Grid, list, or the passages gathered on this board")
     }
 
     var copyMarkdownButton: some View {
@@ -86,7 +88,7 @@ struct BoardDetailHeaderView {
     var toolbarCluster: some View {
         HStack(spacing: Spacing.sm) {
             sortPicker
-            viewModeButton
+            viewModePicker
             copyMarkdownButton
         }
     }
