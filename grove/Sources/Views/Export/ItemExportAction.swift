@@ -29,7 +29,7 @@ enum ItemExportAction {
     }
 
     #if os(macOS)
-    private static func presentFailure(message: String) {
+    static func presentFailure(message: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Export Failed"

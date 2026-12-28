@@ -15,6 +15,7 @@ struct SidebarView: View {
     @State private var showNewBoardSheet = false
     @State private var boardToEdit: Board?
     @State private var boardToDelete: Board?
+    @State private var boardToExport: Board?
     @State private var isBoardsHeaderHovered = false
 
     /// Personal captures only — newsletter issues have their own unread count.
@@ -88,6 +89,7 @@ struct SidebarView: View {
             footer
         }
         .background(Color.bgSidebar)
+        .exportsDraft(of: $boardToExport)
         #if os(macOS)
         // Keep the column one continuous flat surface up into the titlebar
         // (no system toolbar material band above the content).
@@ -192,6 +194,8 @@ struct SidebarView: View {
                 Button("Edit Board...") {
                     boardToEdit = board
                 }
+                BoardExportMenuItems(board: board) { boardToExport = board }
+                    .labelStyle(.titleOnly)
                 Divider()
                 Button("Delete Board", role: .destructive) {
                     boardToDelete = board

@@ -32,6 +32,7 @@ struct MobileBoardDetailView: View {
     @State private var itemToDelete: Item?
     @State private var showCapture = false
     @State private var finishing: Item?
+    @State private var boardToExport: Board?
     /// A piece opened from a passage or the finish sheet, pushed onto this stack
     /// in compact width.
     @State private var pushedItem: Item?
@@ -112,6 +113,7 @@ struct MobileBoardDetailView: View {
             }
         }
         .finishReadingSheet(item: $finishing, onOpenItem: openOrPush)
+        .exportsDraft(of: $boardToExport)
         // Paper under every layout, including the shared list/grid views
         // mounted in split mode (their lists inherit the hidden background).
         .scrollContentBackground(.hidden)
@@ -126,6 +128,16 @@ struct MobileBoardDetailView: View {
         }
         .toolbar {
             toolbarCluster
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Export as Draft\u{2026}", systemImage: "square.and.arrow.up") {
+                    boardToExport = board
+                }
+            }
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Copy Grove Link", systemImage: "link") {
+                    BoardExportService.copyToClipboard(board.groveURL.absoluteString)
+                }
+            }
             ToolbarItem(placement: .secondaryAction) {
                 Button("Copy as Markdown", systemImage: "doc.on.doc") {
                     let markdown = BoardExportService.markdownForBoard(

@@ -13,3 +13,8 @@ extension Item {
         return groveURL
     }
 }
+
+extension Board {
+    /// A link that opens this board or question in Grove, for keeping in other apps.
+    var groveURL: URL { URL(string: "grove://board/\(id.uuidString)")! }
+}

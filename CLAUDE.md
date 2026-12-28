@@ -19,6 +19,7 @@
 - Services behind protocol interfaces
 - Core loop: desk (`ReadingDesk`, `DeskSection`) → read → mark → finish with one sentence (`FinishReadingView`) → board passages (`BoardThinking`, `BoardPassagesView`). See `docs/revival/`.
 - Questions (`QuestionsView`, `Questions`): a question is a board whose name ends in "?"; nothing is stored for it. It has its own page and is left out of the sidebar's board list and its ⌘1–9 numbers. Under the rows, "Nearby": one group of unread pieces that seem related (`NearbyGroup`, on the device); writing the question they share makes it a board. Use plain names; never "currents", "carrying" or "resting".
+- "Export as Draft…" (`BoardDraft`, `BoardExportService.draft`): a board or question as Markdown to go on writing in. Only the user's words, quoted passages and web links; never AI text, internal IDs or file paths. It writes nothing to the library.
 - No subscription and no paywall. AI is optional: chat, tags, one-line summaries, board suggestions. Never write AI text where the user's words go.
 - Nothing may change many items at launch. Lists such as the desk are filters that write nothing.
 - iPhone: four native tabs (Today/Library/Following/Chat). Settings opens from the toolbar; boards and Questions stay inside Library.
