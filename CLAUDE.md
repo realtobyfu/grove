@@ -28,7 +28,7 @@
 ## Design System
 - Monochromatic. No accent colors. Hierarchy through typography weight/size/contrast.
 - Two exceptions. A board's icon may carry a color its owner picked (`BoardColor`, stored in `Board.color`). Only the icon is tinted — never text, fills or controls.
-- Today is a list with small pictures (`DeskSection`): the piece being read with a larger picture and "Carry on", then "Also reading" and "Not started", each row with one line on what it is about. On iPhone those rows are titles and minutes only, with no pictures. A picture is in color as far as the piece was read and grey after. Titles use `groveTitle` and `groveItemTitle`, never larger; time and board use `groveMeta`.
+- Today is a list with small pictures (`DeskSection`): the piece being read with a larger picture and "Carry on", then "Also reading" and "Not started", each row with one line on what it is about. On iPhone those rows are titles and minutes only, with no pictures. A picture is in color as far as the piece was read and grey after. Titles use `groveTitle` and `groveItemTitle`, never larger; time and board use `groveMeta`. Under it, up to three recent notes: titles and dates only.
 - Min touch target: 44x44pt on iOS
 - Fonts: Newsreader (titles), IBM Plex Sans (body), IBM Plex Mono (meta)
 - Font tokens: `Font.custom(_:size:relativeTo:)` for Dynamic Type. `@ScaledMetric` for non-font CGFloat values (spacing, sizes).

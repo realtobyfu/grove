@@ -24,7 +24,8 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `c2bd082` | The field was the heaviest shape on the page. A plus button at the top replaces it on Mac and iPhone (on the Mac since the commit after this one) | Syntax only |
 | `87985b8` | One line on what each piece is about, section headings, the original type sizes, no arrow | Syntax only |
 | `1246565` | Release builds stop at 1,000,000 cloud tokens per device a month; before, the limit was shown but never applied | Syntax only |
-| "Open grove:// links on the Mac" | Links to pieces, boards, chats, capture and search open in the Mac window; a piece's menu copies its link | Syntax only |
+| `3e67e47` | Links to pieces, boards, chats, capture and search open in the Mac window; a piece's menu copies its link | Syntax only |
+| `9f0de1e` | Today for someone who comes by once a week or only saves ideas: recent notes, part-read pieces for three weeks, no inbox badge on the iPhone tab | Syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 
@@ -75,5 +76,5 @@ git revert d2e4ec5
 
 1. Choose the oldest macOS to support. `Project.swift` sets none, so Xcode uses its newest: the tests ran only with `MACOSX_DEPLOYMENT_TARGET=27.0`. The App Store version supports 26.0.
 2. Take real screenshots with the sample library.
-3. Use it for two weeks. What to watch for is under "What would change my mind" in `COMPARISON.md`.
+3. Use it for two weeks beside whatever else you read in. What to watch for is under "What would change my mind" in `COMPARISON.md`.
 4. Only then run the matching test (checkpoint 7 there), before building any margin of related passages.
