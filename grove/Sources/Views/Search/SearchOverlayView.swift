@@ -10,6 +10,9 @@ struct SearchOverlayView: View {
     @State private var hoveredIndex: Int?
     @FocusState private var isQueryFieldFocused: Bool
 
+    /// What to search for at once, from a grove://search link.
+    var initialQuery: String?
+
     /// Optional board scope for board-context search
     var scopeBoard: Board?
 
@@ -86,6 +89,7 @@ struct SearchOverlayView: View {
             let vm = SearchViewModel(modelContext: modelContext)
             vm.scopeBoard = scopeBoard
             viewModel = vm
+            if let initialQuery, !initialQuery.isEmpty { vm.updateQuery(initialQuery) }
             Task { @MainActor in
                 await Task.yield()
                 isQueryFieldFocused = true

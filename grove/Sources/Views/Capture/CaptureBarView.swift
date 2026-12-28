@@ -182,8 +182,9 @@ struct CaptureBarView: View {
         self.init(presentation: .inline, currentBoardID: currentBoardID)
     }
 
-    init(presentation: Presentation, currentBoardID: UUID? = nil) {
+    init(presentation: Presentation, currentBoardID: UUID? = nil, prefill: String? = nil) {
         self.presentation = presentation
+        _inputText = State(initialValue: prefill ?? "")
         self.currentBoardID = currentBoardID
     }
 
@@ -482,11 +483,15 @@ struct CaptureBarView: View {
 struct CaptureBarOverlayView: View {
     @Binding var isPresented: Bool
     var currentBoardID: UUID?
+    /// Text to start with, from a grove://capture link. Nothing is saved
+    /// until the user confirms it.
+    var prefill: String?
 
     var body: some View {
         CaptureBarView(
             presentation: .overlay(isPresented: $isPresented),
-            currentBoardID: currentBoardID
+            currentBoardID: currentBoardID,
+            prefill: prefill
         )
     }
 }

@@ -123,6 +123,13 @@ let project = Project(
                 // See the iOS target: HTTPS-only, exempt, must be declared or the
                 // upload stalls awaiting a manual answer.
                 "ITSAppUsesNonExemptEncryption": false,
+                "CFBundleURLTypes": [
+                    [
+                        "CFBundleTypeRole": "Editor",
+                        "CFBundleURLName": "dev.tuist.grove",
+                        "CFBundleURLSchemes": ["grove"],
+                    ],
+                ],
                 "ATSApplicationFontsPath": "Fonts",
                 "LSApplicationCategoryType": "public.app-category.productivity",
                 "NSMainStoryboardFile": "",

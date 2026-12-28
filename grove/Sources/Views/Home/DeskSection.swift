@@ -329,5 +329,13 @@ struct DeskMenuItems: View {
                 Label("Take off Desk", systemImage: "book.closed")
             }
         }
+        #if os(macOS)
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(item.groveURL.absoluteString, forType: .string)
+        } label: {
+            Label("Copy Grove Link", systemImage: "link")
+        }
+        #endif
     }
 }

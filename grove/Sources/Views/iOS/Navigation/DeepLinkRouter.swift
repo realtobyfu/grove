@@ -10,6 +10,7 @@ enum RouteIntent: Equatable {
 }
 
 /// Parses grove:// deep links and provides navigation state for iOS views.
+/// The Mac window uses only the parsing (`ContentViewNotificationHandlers`).
 ///
 /// Supported schemes:
 ///   - grove://item/{uuid}       → navigate to item reader

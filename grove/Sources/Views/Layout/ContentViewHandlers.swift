@@ -69,7 +69,22 @@ struct ContentViewNotificationHandlers: ViewModifier {
                     viewModel.selection = .board(boards[index - 1].id)
                 }
             }
-        return step1
+        let step2 = step1
+            .onOpenURL { url in openLink(url) }
+            // Links go to the window that is already open, not to a new one.
+            .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+            .onChange(of: viewModel.showCaptureOverlay) { _, isShown in
+                if !isShown { viewModel.capturePrefill = nil }
+            }
+            .onChange(of: viewModel.showSearch) { _, isShown in
+                if !isShown { viewModel.searchPrefill = nil }
+            }
+            .alert("Not in this library", isPresented: $viewModel.linkNotFound) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("The link points to something that was deleted, or that has not synced to this Mac yet.")
+            }
+        return step2
             .onReceive(NotificationCenter.default.publisher(for: .groveExportItem)) { _ in
                 guard let item = viewModel.selectedItem else { return }
                 // Deferred a turn: NSSavePanel.runModal() spins a nested run
@@ -136,6 +151,47 @@ struct ContentViewNotificationHandlers: ViewModifier {
         }
         if viewModel.openedItem?.id == id {
             viewModel.openedItem = nil
+        }
+    }
+
+    /// Follow a grove:// link. It only opens things: a capture link fills in
+    /// the card and leaves saving to the user.
+    private func openLink(_ url: URL) {
+        let router = DeepLinkRouter()
+        guard router.handle(url), let intent = router.consumeRouteIntent() else { return }
+
+        switch intent {
+        case .item(let id):
+            let all: [Item] = modelContext.fetchAll()
+            guard all.contains(where: { $0.id == id }) else { viewModel.linkNotFound = true; return }
+            viewModel.showSearch = false
+            openItem(id: id)
+
+        case .board(let id):
+            guard boards.contains(where: { $0.id == id }) else { viewModel.linkNotFound = true; return }
+            viewModel.showSearch = false
+            viewModel.showCaptureOverlay = false
+            // The selection may already be this board, with a piece open on it.
+            viewModel.openedItem = nil
+            viewModel.selection = .board(id)
+
+        case .chat(let id):
+            let all: [Conversation] = modelContext.fetchAll()
+            guard let conversation = all.first(where: { $0.id == id }) else { viewModel.linkNotFound = true; return }
+            viewModel.showSearch = false
+            viewModel.showCaptureOverlay = false
+            viewModel.selectedConversation = conversation
+            withAnimation(RightRailMetrics.widthChange) { viewModel.showChatPanel = true }
+
+        case .capture(let prefillURL):
+            viewModel.showSearch = false
+            viewModel.capturePrefill = prefillURL
+            viewModel.showCaptureOverlay = true
+
+        case .search(let query):
+            viewModel.showCaptureOverlay = false
+            viewModel.searchPrefill = query
+            viewModel.showSearch = true
         }
     }
 

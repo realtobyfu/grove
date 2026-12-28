@@ -43,7 +43,7 @@
 ## Key Conventions
 - iPad popovers for pickers/inspectors, iPhone uses sheets with detents
 - Swipe actions on List rows for inbox triage (right=queue, left=archive)
-- Deep links: grove://item/{uuid}, grove://board/{uuid}, grove://chat/{uuid}
+- Deep links, on every platform: grove://item/{uuid}, grove://board/{uuid}, grove://chat/{uuid}, grove://capture?url=, grove://search?q=. A link only opens things; it never saves or changes anything by itself.
 
 ## Trying a build safely
 - Debug builds accept the launch argument `-GroveDemoLibrary`: an in-memory sample library, no sync, caches in a temporary folder (`TestHost`, `DemoLibrary`).

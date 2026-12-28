@@ -23,7 +23,8 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `9450688` | One cover, in color as far as read; the other pieces are titles that darken as they are read; the inbox is one line | Compiled on a Mac, 348 tests passed, iOS build succeeded. Not yet seen running |
 | `c2bd082` | The field was the heaviest shape on the page. A plus button at the top replaces it on Mac and iPhone (on the Mac since the commit after this one) | Syntax only |
 | `87985b8` | One line on what each piece is about, section headings, the original type sizes, no arrow | Syntax only |
-| "Hold the monthly limit on the shared cloud key" | Release builds stop at 1,000,000 cloud tokens per device a month; before, the limit was shown but never applied | Syntax only |
+| `1246565` | Release builds stop at 1,000,000 cloud tokens per device a month; before, the limit was shown but never applied | Syntax only |
+| "Open grove:// links on the Mac" | Links to pieces, boards, chats, capture and search open in the Mac window; a piece's menu copies its link | Syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 

@@ -305,6 +305,7 @@ struct ContentView: View {
                 @Bindable var vm = viewModel
                 SearchOverlayView(
                     isPresented: $vm.showSearch,
+                    initialQuery: viewModel.searchPrefill,
                     scopeBoard: searchScopeBoard,
                     onSelectItem: { item in
                         viewModel.selectedItem = item
@@ -337,8 +338,11 @@ struct ContentView: View {
                 @Bindable var vm = viewModel
                 CaptureBarOverlayView(
                     isPresented: $vm.showCaptureOverlay,
-                    currentBoardID: currentBoardID
+                    currentBoardID: currentBoardID,
+                    prefill: viewModel.capturePrefill
                 )
+                // A second link while the card is open starts it again.
+                .id(viewModel.capturePrefill)
                 .padding(.top, 80)
                 Spacer()
             }
