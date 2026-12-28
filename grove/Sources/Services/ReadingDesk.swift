@@ -55,6 +55,12 @@ enum ReadingDesk {
         item.lastReadAt ?? item.updatedAt
     }
 
+    /// The piece that stands first: the first one placed, or else the first
+    /// one part-read. The same piece `DeskSection` leads with.
+    static func lead(in items: [Item], now: Date = .now) -> Item? {
+        placed(in: items).first ?? partRead(in: items, limit: 1, now: now).first
+    }
+
     static func isEmpty(in items: [Item]) -> Bool {
         placed(in: items).isEmpty && partRead(in: items, limit: 1).isEmpty
     }
@@ -71,6 +77,13 @@ enum ReadingDesk {
         guard let minutes = item.readTimeMinutes, minutes > 0 else { return nil }
         let left = Double(minutes) * (1 - min(max(item.readingProgress, 0), 1))
         return max(1, Int(left.rounded(.up)))
+    }
+
+    /// What it is about: its one-line summary, or how it starts.
+    static func about(_ item: Item) -> String? {
+        [item.summary, item.previewText]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && $0 != item.title }
     }
 
     /// The last thing the user wrote about this, for a small sheet.

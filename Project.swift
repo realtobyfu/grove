@@ -1,8 +1,61 @@
 import ProjectDescription
 
+// The iOS widget. Off unless `tuist generate` runs with TUIST_GROVE_WIDGET=1.
+// Its identifier must be registered in the Apple Developer account, with the
+// App Group, before a build that carries it can be exported.
+// See "Widget" in docs/revival/CHECKPOINTS.md.
+let hasWidget = Environment.groveWidget.getBoolean(default: false)
+
+let widget: Target = .target(
+    name: "GroveWidget",
+    destinations: [.iPhone, .iPad],
+    product: .appExtension,
+    bundleId: "dev.tuist.grove.reading-widget",
+    deploymentTargets: .iOS("18.0"),
+    infoPlist: .extendingDefault(with: [
+        "CFBundleDisplayName": "Grove",
+        // Must match the host app exactly or App Store validation fails.
+        "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+        "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
+        "NSExtension": ["NSExtensionPointIdentifier": "com.apple.widgetkit-extension"],
+        "UIAppFonts": [
+            "IBMPlexMono-Regular.ttf",
+            "IBMPlexSans-Regular.ttf",
+            "Newsreader-Medium.ttf",
+        ],
+    ]),
+    buildableFolders: [
+        "grove/Widget",
+        "grove/Sources/WidgetShared",
+        "grove/Resources/Fonts",
+    ],
+    entitlements: .file(path: "grove/widget-extension.entitlements"),
+    dependencies: [],
+    settings: .settings(base: [
+        "SWIFT_STRICT_CONCURRENCY": "complete",
+        "SWIFT_VERSION": "6.0",
+        "CODE_SIGN_STYLE": "Automatic",
+        "DEVELOPMENT_TEAM": "679K683SQ5",
+        "MARKETING_VERSION": "1.0",
+        "CURRENT_PROJECT_VERSION": "5",
+    ])
+)
+
+/// The project as it is without the widget, or with it added and embedded in
+/// the iOS app.
+func withWidgetIfOn(_ targets: [Target]) -> [Target] {
+    guard hasWidget else { return targets }
+    var result = targets
+    for index in result.indices where result[index].name == "grove-ios" {
+        result[index].dependencies.append(.target(name: "GroveWidget"))
+    }
+    result.append(widget)
+    return result
+}
+
 let project = Project(
     name: "grove",
-    targets: [
+    targets: withWidgetIfOn([
         // MARK: - grove-ios (iPhone + iPad)
         .target(
             name: "grove-ios",
@@ -207,5 +260,5 @@ let project = Project(
                 "SWIFT_VERSION": "6.2",
             ])
         ),
-    ]
+    ])
 )

@@ -94,6 +94,9 @@ struct MobileHomeView: View {
             boardPickerSheet(for: item)
         }
         .finishReadingSheet(item: $finishing, onOpenItem: open)
+        .onChange(of: ReadingDesk.lead(in: allItemsByDate)?.id) {
+            ReadingWidget.refresh(from: allItemsByDate)
+        }
     }
 
     // MARK: - Inbox section

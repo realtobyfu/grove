@@ -130,6 +130,9 @@ struct GroveApp: App {
                     await refreshFeedPipeline()
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    if phase == .background {
+                        ReadingWidget.refresh(from: modelContainer.mainContext.fetchAll())
+                    }
                     guard phase == .active, !TestHost.isActive else { return }
                     Task { await refreshFeedPipeline() }
                 }

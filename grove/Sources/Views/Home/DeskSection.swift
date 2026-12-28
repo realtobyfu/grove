@@ -84,7 +84,7 @@ struct DeskSection: View {
                 .font(.groveTitle)
                 .foregroundStyle(Color.textPrimary)
                 .lineLimit(4)
-            if let about = about(item) {
+            if let about = ReadingDesk.about(item) {
                 Text(about)
                     .font(.groveBody)
                     .foregroundStyle(Color.textPrimary)
@@ -179,7 +179,7 @@ struct DeskSection: View {
                     .font(.groveItemTitle)
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(2)
-                if let about = about(item) {
+                if let about = ReadingDesk.about(item) {
                     Text(about)
                         .font(.groveBodySecondary)
                         .foregroundStyle(Color.textSecondary)
@@ -210,13 +210,6 @@ struct DeskSection: View {
 
     // MARK: - Words
 
-    /// What it is about: its one-line summary, or how it starts.
-    private func about(_ item: Item) -> String? {
-        [item.summary, item.previewText]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty && $0 != item.title }
-    }
-
     /// The time left, and the board it is kept for.
     private func details(_ item: Item) -> [String] {
         [time(item), item.boards.first?.title].compactMap { $0 }
@@ -229,7 +222,7 @@ struct DeskSection: View {
     /// Color alone never carries how far a piece was read.
     private func spokenLabel(_ item: Item) -> String {
         var parts = [item.title]
-        if let about = about(item) { parts.append(String(about.prefix(200))) }
+        if let about = ReadingDesk.about(item) { parts.append(String(about.prefix(200))) }
         if item.readingProgress > 0 {
             parts.append("\(Int((min(item.readingProgress, 1) * 100).rounded())) percent read")
         }
