@@ -75,7 +75,7 @@ struct DeskSection: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(spokenLabel(item))
-        .accessibilityHint(item.readingProgress > 0 ? "Carries on where you stopped" : "Opens it")
+        .accessibilityHint(item.readingProgress > 0 ? "Opens where you stopped" : "Opens it")
     }
 
     private func leadText(_ item: Item) -> some View {
@@ -96,9 +96,11 @@ struct DeskSection: View {
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(2)
             }
-            // The whole block opens the piece; these words say that it does.
+            // The whole block opens the piece; the open book says that it does,
+            // and the time beside it says what the book is for.
             HStack(spacing: Spacing.lg) {
-                Text(item.readingProgress > 0 ? "Carry on" : "Read")
+                Label(time(item) ?? "Read", systemImage: "book")
+                    .labelStyle(.titleAndIcon)
                     .font(.groveBody)
                     .foregroundStyle(Color.textPrimary)
                     .padding(.horizontal, Spacing.md)
@@ -107,10 +109,12 @@ struct DeskSection: View {
                         RoundedRectangle(cornerRadius: Radius.control).stroke(Color.textPrimary, lineWidth: 1)
                     }
                     .fixedSize()
-                Text(details(item).joined(separator: " · "))
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textSecondary)
-                    .lineLimit(2)
+                if let board = item.boards.first {
+                    Text(board.title)
+                        .font(.groveMeta)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(2)
+                }
             }
             .padding(.top, Spacing.xs)
         }
