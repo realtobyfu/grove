@@ -126,9 +126,9 @@ actor EmbeddingIndexService {
     /// words. Reads only what is on this device: the saved article, or
     /// `fallbackText` when there is none. Nil when neither holds a passage or
     /// the two are in different languages.
-    func closestPassage(to query: String, in itemID: UUID, fallbackText: String?) -> String? {
+    func closestPassage(to query: String, in itemID: UUID, fallbackText: String?) async -> String? {
         let passages: [String]
-        if let article = ArticleReaderService.shared.cachedArticle(for: itemID) {
+        if let article = await ArticleReaderService.shared.cachedArticle(for: itemID) {
             passages = NearbyPassage.passages(inHTML: article.contentHTML)
         } else if let fallbackText {
             passages = NearbyPassage.passages(inText: fallbackText)
