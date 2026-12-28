@@ -18,16 +18,16 @@ extension Board {
 enum Questions {
     /// The pieces of a question for its row: most read first, then newest.
     static func pieces(of board: Board) -> [Item] {
-        board.items
-            .filter { $0.status == .active && $0.boardThinkingFor == nil }
-            // Read once for each piece: it is parsed from stored text.
-            .map { (item: $0, progress: $0.shownProgress) }
-            .sorted {
-                $0.progress == $1.progress
-                    ? $0.item.createdAt > $1.item.createdAt
-                    : $0.progress > $1.progress
-            }
-            .map { $0.item }
+        // Progress is read once for each piece: it is parsed from stored text.
+        var read: [(item: Item, progress: Double)] = []
+        for item in board.items where item.status == .active && item.boardThinkingFor == nil {
+            read.append((item: item, progress: item.shownProgress))
+        }
+        read.sort { a, b in
+            if a.progress != b.progress { return a.progress > b.progress }
+            return a.item.createdAt > b.item.createdAt
+        }
+        return read.map(\.item)
     }
 
     /// Starts a question, with pieces for it if there are any. A board that
@@ -55,25 +55,27 @@ enum Questions {
     /// limited because each is compared with every other one, and per
     /// newsletter so that a busy one leaves room for the rest.
     static func withoutQuestion(_ items: [Item], limit: Int = 200, limitPerNewsletter: Int = 20) -> [Item] {
+        let waiting: [Item] = items.filter(isWaiting).sorted { a, b in a.createdAt > b.createdAt }
+        var result: [Item] = []
         var issues: [String: Int] = [:]
-        return Array(
-            items
-                .filter {
-                    $0.type != .note && ($0.status == .active || $0.status == .inbox)
-                        && $0.finishedAt == nil && $0.readingProgress < 0.5
-                        && !$0.isSuggestionDismissed
-                        // An issue that was opened and not kept is done with.
-                        && !($0.isFeedSuggestion && $0.isFeedIssueRead)
-                        && !$0.boards.contains(where: \.isQuestion)
-                }
-                .sorted { $0.createdAt > $1.createdAt }
-                .filter {
-                    guard let source = $0.feedSourceID else { return true }
-                    issues[source, default: 0] += 1
-                    return issues[source, default: 0] <= limitPerNewsletter
-                }
-                .prefix(limit)
-        )
+        for item in waiting {
+            if result.count >= limit { break }
+            if let source = item.feedSourceID {
+                let count = issues[source, default: 0]
+                if count >= limitPerNewsletter { continue }
+                issues[source] = count + 1
+            }
+            result.append(item)
+        }
+        return result
+    }
+
+    private static func isWaiting(_ item: Item) -> Bool {
+        guard item.type != .note, item.status == .active || item.status == .inbox else { return false }
+        guard item.finishedAt == nil, item.readingProgress < 0.5, !item.isSuggestionDismissed else { return false }
+        // An issue that was opened and not kept is done with.
+        if item.isFeedSuggestion && item.isFeedIssueRead { return false }
+        return !item.boards.contains(where: \.isQuestion)
     }
 
     /// Whole texts score high against each other, so this is stricter than
