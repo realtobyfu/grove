@@ -29,6 +29,7 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `f79f98e` | Finish a piece read elsewhere from any item's menu; take an offered piece off the desk | Syntax only |
 | `7936230` | Save a page and a selected passage from a browser with a bookmark; the share sheet keeps link, text, note and board | Link and bookmark tests on Linux; the rest syntax only |
 | "Add the Questions page" | A page with a row of pictures for each question, the passages under their pictures when one is opened, and Nearby: unread pieces that seem to share a question | Grouping run on Linux; the rest syntax only |
+| "Show your own notes beside the text" | While reading, up to three of your earlier notes beside the paragraph they are close to | Choosing run on Linux, the page in Chromium; the rest syntax only. The matching test below was not run, so the cutoff is a guess |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 
@@ -53,7 +54,7 @@ If the export still fails, look at App Groups for `dev.tuist.grove` and `dev.tui
 ## Your library
 
 - The stored schema is unchanged: no new model, no new or removed property.
-- New state uses text keys in `Item.metadata`: `deskedAt`, `offDeskAt`, `finishedAt`, `sentenceBlockID`, `boardThinkingFor`.
+- New state uses text keys in `Item.metadata`: `deskedAt`, `offDeskAt`, `finishedAt`, `sentenceBlockID`, `boardThinkingFor`, `chatTextIDs`.
 - Your sentences and positions are ordinary reflections. An older version of the app shows them.
 - Nothing changes items at launch. Existing overviews, summaries and connections stay.
 - PDF marks are drawn in memory. The PDF file is never written.
@@ -80,4 +81,4 @@ git revert d2e4ec5
 1. Choose the oldest macOS to support. `Project.swift` sets none, so Xcode uses its newest: the tests ran only with `MACOSX_DEPLOYMENT_TARGET=27.0`. The App Store version supports 26.0.
 2. Take real screenshots with the sample library.
 3. Use it for two weeks beside whatever else you read in. What to watch for is under "What would change my mind" in `COMPARISON.md`.
-4. Only then run the matching test (checkpoint 7 there), before building any margin of related passages.
+4. Run the matching test (checkpoint 7 there) on a real library and set `MarginNotes.minScore` from it. If fewer than one note in four is worth reading, turn the notes off by default.

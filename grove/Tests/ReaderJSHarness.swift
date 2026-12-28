@@ -272,6 +272,15 @@ final class ReaderJSHarness {
         }
         this.childNodes = merged;
     };
+    // A shadow root hangs off its host, outside `childNodes`, so walkers and
+    // `textContent` pass it by as they do in a browser.
+    GroveElement.prototype.attachShadow = function() {
+        this.shadowRoot = new GroveElement('#shadow-root');
+        return this.shadowRoot;
+    };
+    GroveElement.prototype.addEventListener = function(type, handler) {
+        __listeners.push({ target: this, type: type, handler: handler });
+    };
     GroveElement.prototype.getBoundingClientRect = function() { return { top: 0, left: 0, width: 0, height: 0 }; };
     GroveElement.prototype.querySelectorAll = function(selector) { return __querySelect(this, selector); };
     GroveElement.prototype.querySelector = function(selector) { return __querySelect(this, selector)[0] || null; };
@@ -522,6 +531,8 @@ final class ReaderJSHarness {
     window.scrollY = 0;
     window.innerWidth = 1024;
     window.innerHeight = 800;
+    window.getComputedStyle = function() { return { lineHeight: '31px' }; };
+    window.matchMedia = function() { return { matches: false }; };
     window.__rangeRect = { top: 400, left: 24, width: 120, height: 20 };
     window.__scrolls = [];
     window.scrollTo = function(a, b) {
