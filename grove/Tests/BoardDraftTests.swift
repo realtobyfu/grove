@@ -168,6 +168,11 @@ struct BoardDraftContentTests {
         item.reflections.append(fromChat)
         fromChat.conversation = conversation
 
+        let fromDeletedChat = ReflectionBlock(item: item, blockType: .keyInsight, content: "An orphaned reply.", position: 6)
+        context.insert(fromDeletedChat)
+        item.reflections.append(fromDeletedChat)
+        item.chatTextIDs.insert(fromDeletedChat.id)
+
         BoardThinking.record("Earlier.", as: .position, for: board, in: context)
         let earlier = try #require(BoardThinking.entries(.position, for: board).first)
         earlier.createdAt = .now.addingTimeInterval(-60)
@@ -181,7 +186,7 @@ struct BoardDraftContentTests {
 
         let text = draft.markdown()
         #expect(text.contains("Mine.\n\n> Quoted.\n>\n> \u{2014} [On Repair](https://example.com/repair)"))
-        for left in ["Earlier.", "A saved reply.", "generated", "whole article", "What I think", board.id.uuidString] {
+        for left in ["Earlier.", "A saved reply.", "An orphaned reply.", "generated", "whole article", "What I think", board.id.uuidString] {
             #expect(!text.contains(left))
         }
     }

@@ -32,6 +32,7 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | "Add an iOS widget to keep reading" | The desk's first piece on the Home Screen and the Lock Screen. Off by default, see "Widget" | File format run on Linux, project description compiled against Tuist's own source; the rest syntax only |
 | "Export a board as a writing draft" | A board or question saves as Markdown to go on writing in, and its menus copy a link to it. The Mac app may now write the files the user picks in a save panel, which its sandbox did not allow | The text and its tests run on Linux; the rest syntax only |
 | "Show your own notes beside the text" | While reading, up to three of your earlier notes beside the paragraph they are close to | Choosing run on Linux, the page in Chromium; the rest syntax only. The matching test below was not run, so the cutoff is a guess |
+| "Feed pictures, and why a nearby piece is near" | A followed piece keeps its picture once it is kept or shown, not on arrival. After a finish, each unread close piece shows the passage that is closest | Loading rules, passage choice and feed parsing run on Linux; the rest syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 

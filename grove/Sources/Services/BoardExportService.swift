@@ -114,7 +114,7 @@ final class BoardExportService {
         var order: [Item] = []
         var marks: [UUID: [ReflectionBlock]] = [:]
         for block in BoardThinking.passages(in: board).reversed() where block.conversation == nil {
-            guard let item = block.item else { continue }
+            guard let item = block.item, !item.chatTextIDs.contains(block.id) else { continue }
             if marks[item.id] == nil { order.append(item) }
             marks[item.id, default: []].append(block)
         }
