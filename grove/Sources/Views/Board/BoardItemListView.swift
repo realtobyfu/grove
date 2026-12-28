@@ -22,8 +22,18 @@ struct BoardItemListView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
+    @State private var finishing: Item?
 
     var body: some View {
+        layout
+            .finishReadingSheet(item: $finishing) { item in
+                selectedItem = item
+                openedItem = item
+            }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
         switch viewMode {
         case .grid:
             BoardGridView(
@@ -84,7 +94,7 @@ struct BoardItemListView: View {
             }
         }
 
-        DeskMenuItems(item: item)
+        DeskMenuItems(item: item) { finishing = item }
 
         Divider()
 

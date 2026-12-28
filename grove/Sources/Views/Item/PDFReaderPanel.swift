@@ -43,7 +43,7 @@ struct PDFReaderPanel: View {
     /// stored value in `load()`, so the first write has to genuinely differ
     /// from what is already persisted.
     @State private var lastSavedProgress: Double = -1
-    @State private var showFinish = false
+    @State private var finishing: Item?
     /// Hides the blank paper around the text. App-wide: whoever wants bigger
     /// type in one paper wants it in the next.
     @AppStorage("grove.pdf.trimsMargins") private var trimsMargins = false
@@ -75,7 +75,7 @@ struct PDFReaderPanel: View {
         }
         .background(Color.bgPrimary)
         .task(id: item.id) { await load() }
-        .finishReadingSheet(item: item, isPresented: $showFinish, onOpenItem: onOpenItem)
+        .finishReadingSheet(item: $finishing, onOpenItem: onOpenItem)
     }
 
     // MARK: - Nav Bar
@@ -133,11 +133,13 @@ struct PDFReaderPanel: View {
                 .help(trimsMargins ? "Show whole pages" : "Trim page margins")
                 .accessibilityLabel("Trim page margins")
                 .accessibilityAddTraits(trimsMargins ? .isSelected : [])
+            }
 
-                if item.finishedAt == nil {
-                    Button("Finish") { showFinish = true }
-                        .buttonStyle(.grove(.secondary, size: .compact))
-                }
+            // Also when the document cannot be opened: it may have been read
+            // on paper or in another app.
+            if item.finishedAt == nil {
+                Button("Finish") { finishing = item }
+                    .buttonStyle(.grove(.secondary, size: .compact))
             }
 
             if sourceURL != nil {

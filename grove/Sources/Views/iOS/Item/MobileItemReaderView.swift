@@ -55,7 +55,7 @@ struct MobileItemReaderView: View {
     /// the other's layout.
     @State private var showInfoSheet = false
     @State private var showInfoPopover = false
-    @State private var showFinish = false
+    @State private var finishing: Item?
     /// A connected item opened from Info, pushed onto this stack.
     @State private var navigateToLinkedItem: Item?
 
@@ -211,7 +211,7 @@ struct MobileItemReaderView: View {
             .sheet(isPresented: $showReflections) {
                 reflectionSheetContent
             }
-            .finishReadingSheet(item: item, isPresented: $showFinish) { navigateToLinkedItem = $0 }
+            .finishReadingSheet(item: $finishing) { navigateToLinkedItem = $0 }
             .sheet(isPresented: $showInfoSheet) {
                 infoSheetContent
             }
@@ -416,7 +416,7 @@ struct MobileItemReaderView: View {
                 .overlay(alignment: .bottom) {
                     if showsReaderContent, trimmedSelection == nil,
                        item.finishedAt == nil, lastSavedReadingProgress >= 0.97 {
-                        FinishReadingButton { showFinish = true }
+                        FinishReadingButton { finishing = item }
                     }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showsBrowseBar)
@@ -852,6 +852,7 @@ struct MobileItemReaderView: View {
                     shareButton
                     #endif
                     infoButton
+                    deskMenu
                 } else {
                     reflectionsButton
                     overflowMenu
@@ -862,8 +863,9 @@ struct MobileItemReaderView: View {
         }
     }
 
-    /// iPhone's overflow, in a fixed order: Info, Finish, Discuss, Share, Find,
-    /// then Text size. Menus inside it open as submenus.
+    /// iPhone's overflow, in a fixed order: Info, the desk and finish
+    /// actions, Discuss, Share, Find, then Text size. Menus inside it open as
+    /// submenus.
     private var overflowMenu: some View {
         Menu {
             Button {
@@ -871,13 +873,7 @@ struct MobileItemReaderView: View {
             } label: {
                 Label("Info", systemImage: "info.circle")
             }
-            if item.type != .note {
-                Button {
-                    showFinish = true
-                } label: {
-                    Label("Finish\u{2026}", systemImage: "checkmark")
-                }
-            }
+            DeskMenuItems(item: item) { finishing = item }
             discussButton
             #if os(iOS)
             shareButton
@@ -886,6 +882,19 @@ struct MobileItemReaderView: View {
                 findButton
                 textSizeMenu
             }
+        } label: {
+            Label("More", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("More")
+    }
+
+    /// iPad's place for the desk and finish actions.
+    private var deskMenu: some View {
+        Menu {
+            DeskMenuItems(item: item) { finishing = item }
         } label: {
             Label("More", systemImage: "ellipsis")
                 .labelStyle(.iconOnly)

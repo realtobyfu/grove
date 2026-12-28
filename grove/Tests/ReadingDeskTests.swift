@@ -121,6 +121,77 @@ struct ReadingDeskTests {
         #expect(result.unread.map(\.title) == ["Unread"])
     }
 
+    // MARK: - Read somewhere else
+
+    @Test func aPieceNeverOpenedHereCanBeFinished() throws {
+        let context = try makeContext()
+        let board = Board(title: "Agents")
+        context.insert(board)
+        let source = makeItem("Source", in: context)
+        let silent = makeItem("Silent", status: .inbox, in: context)
+        let spoken = makeItem("Spoken", in: context)
+        for item in [silent, spoken] { item.boards.append(board) }
+        ReadingDesk.finish(silent, sentence: "", in: context)
+        ReadingDesk.finish(spoken, sentence: "Read on paper.", in: context)
+
+        #expect(silent.readingProgress == 0)
+        #expect(silent.status == .active)
+        #expect(BoardThinking.passages(in: board).map(\.content) == ["Read on paper."])
+
+        let all = [source, silent, spoken]
+        let result = NearbyReading.split(all.map(\.id), of: all, excluding: source, limit: 3)
+        #expect(result.unread.isEmpty)
+        #expect(result.written.map(\.title) == ["Spoken"])
+    }
+
+    @Test func aPieceLeftPartWayCanBeFinishedAndLeavesTheDesk() throws {
+        let context = try makeContext()
+        let item = makeItem("A", progress: 0.4, in: context)
+        ReadingDesk.finish(item, sentence: "", in: context)
+        #expect(ReadingDesk.partRead(in: [item], limit: 5).isEmpty)
+        #expect(item.readingProgress == 0.4)
+    }
+
+    @Test func aFinishedIssueIsNotUnreadOnFollowing() throws {
+        let context = try makeContext()
+        let sourceID = UUID().uuidString
+        let issue = makeItem("Issue", in: context)
+        issue.feedSourceID = sourceID
+        issue.isFeedSuggestion = true
+        #expect(FeedSubscriptionService.isUnreadIssue(issue, liveSourceIDs: [sourceID]))
+        ReadingDesk.finish(issue, sentence: "", in: context)
+        #expect(!FeedSubscriptionService.isUnreadIssue(issue, liveSourceIDs: [sourceID]))
+    }
+
+    @Test func onlySomethingUnfinishedOffersToFinish() throws {
+        let context = try makeContext()
+        let article = makeItem("A", in: context)
+        #expect(DeskMenuItems.finishTitle(for: article) == "I\u{2019}ve Read This\u{2026}")
+        #expect(DeskMenuItems.finishTitle(for: Item(title: "V", type: .video)) == "I\u{2019}ve Watched This\u{2026}")
+        #expect(DeskMenuItems.finishTitle(for: Item(title: "N", type: .note)) == nil)
+        ReadingDesk.finish(article, sentence: "", in: context)
+        #expect(DeskMenuItems.finishTitle(for: article) == nil)
+    }
+
+    /// An idea kept from a piece that will not be finished.
+    @Test func aNoteStaysWhenAnOfferedPieceIsTakenOffTheDesk() throws {
+        let context = try makeContext()
+        let source = makeItem("Source", in: context)
+        let item = makeItem("A", progress: 0.4, in: context)
+        let block = ReflectionBlock(item: item, blockType: .keyInsight, content: "One idea.")
+        context.insert(block)
+        item.reflections.append(block)
+        #expect(ReadingDesk.partRead(in: [item], limit: 5).count == 1)
+
+        ReadingDesk.putBack(item, in: context)
+        #expect(ReadingDesk.partRead(in: [item], limit: 5).isEmpty)
+        #expect(item.finishedAt == nil)
+        #expect(item.status == .active)
+        let result = NearbyReading.split([item.id], of: [source, item], excluding: source, limit: 3)
+        #expect(result.written.count == 1)
+        #expect(result.unread.isEmpty)
+    }
+
     // MARK: - Boards
 
     @Test func positionsAreAddedAndNeverReplaced() throws {

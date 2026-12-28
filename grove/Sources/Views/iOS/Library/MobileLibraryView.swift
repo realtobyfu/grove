@@ -13,6 +13,10 @@ struct MobileLibraryView: View {
     @State private var localSelectedBoardID: UUID?
     @State private var showNewBoardSheet = false
     @State private var showCaptureSheet = false
+    @State private var finishing: Item?
+    /// A piece opened from the finish sheet, pushed where no pane is there to
+    /// open it in.
+    @State private var nearbyItem: Item?
 
     var onOpenItem: ((Item) -> Void)? = nil
     var selectedItem: Binding<Item?>? = nil
@@ -76,6 +80,10 @@ struct MobileLibraryView: View {
             }
         }
         .background(Color.bgPrimary)
+        .finishReadingSheet(item: $finishing, onOpenItem: open)
+        .navigationDestination(item: $nearbyItem) { item in
+            MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
+        }
         .navigationTitle("Library")
         .searchable(text: $searchText, prompt: "Search items")
         .toolbar {
@@ -137,7 +145,7 @@ struct MobileLibraryView: View {
                 openItemRow(item: item) {
                     MobileItemCardView(item: item)
                 }
-                .mobileItemContextMenu(item: item)
+                .mobileItemContextMenu(item: item) { finishing = item }
                 .alignmentGuide(.listRowSeparatorLeading) { dimensions in
                     dimensions[.leading]
                 }
@@ -237,6 +245,21 @@ struct MobileLibraryView: View {
             trailing: LayoutDimensions.contentPaddingH
         ))
         .listRowSeparator(.hidden)
+    }
+
+    /// Opens a piece the way a tap on its row does.
+    private func open(_ item: Item) {
+        if let onOpenItem {
+            onOpenItem(item)
+        } else if let selectedItem, let openedItem {
+            selectedItem.wrappedValue = item
+            openedItem.wrappedValue = item
+        } else if let readerCoordinator {
+            readerCoordinator.selectedItem = item
+            readerCoordinator.openedItem = item
+        } else {
+            nearbyItem = item
+        }
     }
 
     @ViewBuilder

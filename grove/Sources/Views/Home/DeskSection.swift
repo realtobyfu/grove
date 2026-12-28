@@ -14,9 +14,19 @@ struct DeskSection: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    @State private var finishing: Item?
+
     private var isCompact: Bool { horizontalSizeClass == .compact }
 
+    /// The stack stays when the last piece is finished and the desk empties,
+    /// so the sheet it presents stays too.
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) { desk }
+            .finishReadingSheet(item: $finishing, onOpenItem: open)
+    }
+
+    @ViewBuilder
+    private var desk: some View {
         let placed = ReadingDesk.placed(in: items)
         let partRead = ReadingDesk.partRead(in: items, limit: ReadingDesk.comfortableSize - placed.count)
         let pieces = placed + partRead
@@ -72,7 +82,7 @@ struct DeskSection: View {
             }
         }
         .buttonStyle(.plain)
-        .contextMenu { DeskMenuItems(item: item) }
+        .contextMenu { DeskMenuItems(item: item) { finishing = item } }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(spokenLabel(item))
@@ -132,7 +142,7 @@ struct DeskSection: View {
                         if isCompact { titleRow(item) } else { row(item) }
                     }
                         .buttonStyle(.plain)
-                        .contextMenu { DeskMenuItems(item: item) }
+                        .contextMenu { DeskMenuItems(item: item) { finishing = item } }
                         .accessibilityElement(children: .ignore)
                         .accessibilityAddTraits(.isButton)
                         .accessibilityLabel(spokenLabel(item))
@@ -310,23 +320,38 @@ private struct DeskPicture: View {
     }
 }
 
-/// Put on or take off the desk, for any item's menu.
+/// Put on or take off the desk, and finish, for any item's menu.
 struct DeskMenuItems: View {
     let item: Item
+    /// Opens the finish sheet, which the view around the menu presents with
+    /// `finishReadingSheet`. Without it the menu does not offer to finish.
+    var onFinish: (() -> Void)? = nil
     @Environment(\.modelContext) private var modelContext
+
+    /// Started here and left, so the desk offers it without being asked. It
+    /// can be kept there or taken off, like a piece the user put there.
+    private var isOffered: Bool {
+        !ReadingDesk.partRead(in: [item], limit: 1).isEmpty
+    }
 
     var body: some View {
         if item.deskedAt == nil {
             Button {
                 ReadingDesk.place(item, in: modelContext)
             } label: {
-                Label("Put on Desk", systemImage: "book")
+                Label(isOffered ? "Keep on Desk" : "Put on Desk", systemImage: "book")
             }
-        } else {
+        }
+        if item.deskedAt != nil || isOffered {
             Button {
                 ReadingDesk.putBack(item, in: modelContext)
             } label: {
                 Label("Take off Desk", systemImage: "book.closed")
+            }
+        }
+        if let onFinish, let title = Self.finishTitle(for: item) {
+            Button(action: onFinish) {
+                Label(title, systemImage: "checkmark")
             }
         }
         #if os(macOS)
@@ -337,5 +362,16 @@ struct DeskMenuItems: View {
             Label("Copy Grove Link", systemImage: "link")
         }
         #endif
+    }
+
+    /// True wherever it was read: here, on paper or in another app. Nil when
+    /// there is nothing to finish.
+    static func finishTitle(for item: Item) -> String? {
+        guard item.finishedAt == nil else { return nil }
+        switch item.type {
+        case .note: return nil
+        case .video, .courseLecture: return "I\u{2019}ve Watched This\u{2026}"
+        case .article, .codebase: return "I\u{2019}ve Read This\u{2026}"
+        }
     }
 }
