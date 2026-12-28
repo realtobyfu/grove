@@ -27,7 +27,7 @@ enum DemoLibrary {
             board: agents, in: context
         )
         mark(loop, "The most useful habit is also the plainest.", "A check beats a better prompt.", in: context)
-        loop.thumbnail = cover(rings: true)
+        loop.thumbnail = landscape()
         ReadingDesk.place(loop, in: context)
 
         let reversible = article(
@@ -43,7 +43,7 @@ enum DemoLibrary {
             "This is the turn for me. It moves the question off the model and onto the action.", in: context
         )
 
-        reversible.thumbnail = cover(rings: false)
+        reversible.thumbnail = lines()
 
         // No picture on this one, to show the plain cover.
         let owner = article(
@@ -66,7 +66,7 @@ enum DemoLibrary {
         for (title, host) in [("What a Dry Run Leaves Out", "journal.example"), ("Reading Old Code Slowly", "fieldnotes.example")] {
             let item = article(title, host: host, minutes: 7, progress: 0, daysAgo: 2, paragraphs: [title + "."], in: context)
             item.status = .inbox
-            if host == "journal.example" { item.thumbnail = cover(rings: false) }
+            if host == "journal.example" { item.thumbnail = lines() }
         }
 
         BoardThinking.record(
@@ -111,31 +111,73 @@ enum DemoLibrary {
         return item
     }
 
-    /// A drawn stand-in for a web page's cover image.
-    private static func cover(rings: Bool) -> Data? {
-        let width = 1200, height = 800
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        context.setFillColor(CGColor(red: 0.16, green: 0.2, blue: 0.19, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context.setStrokeColor(CGColor(red: 0.86, green: 0.87, blue: 0.82, alpha: 1))
-        context.setLineWidth(10)
-        for step in 1...14 {
-            let offset = CGFloat(step) * 48
-            if rings {
-                context.strokeEllipse(in: CGRect(x: 760 - offset, y: 330 - offset, width: offset * 2, height: offset * 2))
-            } else {
+    /// A drawn stand-in for a web page's cover image: hills at sunrise, in
+    /// color, so that Today shows where color stops.
+    private static func landscape() -> Data? {
+        let width: CGFloat = 1200, height: CGFloat = 800
+        func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> CGColor {
+            CGColor(red: red, green: green, blue: blue, alpha: 1)
+        }
+        return draw(width: Int(width), height: Int(height)) { context in
+            let sky = [color(0.98, 0.78, 0.52), color(0.93, 0.62, 0.55), color(0.36, 0.52, 0.72)]
+            if let gradient = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: sky as CFArray, locations: [0.35, 0.6, 1]
+            ) {
+                context.drawLinearGradient(
+                    gradient, start: .zero, end: CGPoint(x: 0, y: height),
+                    options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+                )
+            }
+            context.setFillColor(color(1, 0.93, 0.72))
+            context.fillEllipse(in: CGRect(x: 330, y: 430, width: 150, height: 150))
+
+            let hills: [(color: CGColor, base: CGFloat, rise: CGFloat, phase: CGFloat)] = [
+                (color(0.55, 0.47, 0.62), 420, 90, 0.4),
+                (color(0.27, 0.47, 0.52), 310, 80, 2.1),
+                (color(0.33, 0.56, 0.36), 190, 70, 3.9),
+                (color(0.13, 0.31, 0.25), 70, 60, 5.2),
+            ]
+            for hill in hills {
+                context.setFillColor(hill.color)
+                context.move(to: .zero)
+                for x in stride(from: CGFloat(0), through: width, by: 8) {
+                    let turn = x / width * 2 * .pi
+                    let y = hill.base + hill.rise * (sin(turn * 0.9 + hill.phase) + 0.35 * sin(turn * 2.3 + hill.phase))
+                    context.addLine(to: CGPoint(x: x, y: y))
+                }
+                context.addLine(to: CGPoint(x: width, y: 0))
+                context.closePath()
+                context.fillPath()
+            }
+        }
+    }
+
+    /// Plain lines, for the pieces whose picture is only seen elsewhere.
+    private static func lines() -> Data? {
+        draw(width: 1200, height: 800) { context in
+            context.setFillColor(CGColor(red: 0.16, green: 0.2, blue: 0.19, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
+            context.setStrokeColor(CGColor(red: 0.86, green: 0.87, blue: 0.82, alpha: 1))
+            context.setLineWidth(10)
+            for step in 1...14 {
+                let offset = CGFloat(step) * 48
                 context.move(to: CGPoint(x: 0, y: offset))
                 context.addCurve(
-                    to: CGPoint(x: CGFloat(width), y: offset + 60),
+                    to: CGPoint(x: 1200, y: offset + 60),
                     control1: CGPoint(x: 400, y: offset + 320),
                     control2: CGPoint(x: 760, y: offset - 260)
                 )
                 context.strokePath()
             }
         }
+    }
+
+    private static func draw(width: Int, height: Int, _ content: (CGContext) -> Void) -> Data? {
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        content(context)
         let data = NSMutableData()
         guard let image = context.makeImage(),
               let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
