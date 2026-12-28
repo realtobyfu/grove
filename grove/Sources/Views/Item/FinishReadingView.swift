@@ -12,6 +12,8 @@ struct FinishReadingView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var sentence = ""
     @State private var showsMarks = false
@@ -174,7 +176,32 @@ struct FinishReadingView: View {
         }
     }
 
+    /// The picture stands at the end, so titles line up whether or not a
+    /// piece has one. At the largest text sizes it goes above the words.
     private func nearbyRow(_ match: Item) -> some View {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.lg))
+        let isUnread = nearby?.unread.contains { $0.id == match.id } ?? false
+        let isSmall = horizontalSizeClass == .compact
+        return layout {
+            if stacked, isUnread, match.thumbnail != nil {
+                DeskPicture(item: match).frame(width: 108, height: 72)
+            }
+            nearbyText(match, isUnread: isUnread)
+            if !stacked, isUnread, match.thumbnail != nil {
+                DeskPicture(item: match)
+                    .frame(width: isSmall ? 84 : 108, height: isSmall ? 56 : 72)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func nearbyText(_ match: Item, isUnread: Bool) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(match.title)
                 .font(.groveListTitle)
@@ -184,6 +211,18 @@ struct FinishReadingView: View {
                     .font(.groveBodySecondary)
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(3)
+            } else if isUnread, let passage = nearby?.passages[match.id] {
+                // Its author's words, in the serif like every quoted passage.
+                Text("“\(passage)”")
+                    .font(.groveListTitle)
+                    .fontWeight(.regular)
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if isUnread, let about = NearbyReading.about(match) {
+                Text(about)
+                    .font(.groveBodySecondary)
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(2)
             }
             let tags = NearbyReading.sharedTags(item, match).prefix(3)
             if !tags.isEmpty {
@@ -192,9 +231,7 @@ struct FinishReadingView: View {
                     .foregroundStyle(Color.textTertiary)
             }
         }
-        .padding(.vertical, Spacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
     }
 }
 

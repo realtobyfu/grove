@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 #if os(macOS)
 import AppKit
 #else
@@ -18,9 +19,10 @@ final class ImageDownloadService: ImageDownloadServiceProtocol, Sendable {
     private init() {}
 
     /// Download an image URL, resize to fit within 600×315 (never upscales), and compress to JPEG 0.7.
-    /// Returns nil on any failure.
+    /// Returns nil on any failure, and for anything over the limits below:
+    /// the address comes from a page or a feed and is not trusted.
     func downloadAndCompress(urlString: String) async -> Data? {
-        guard let url = URL(string: urlString) else { return nil }
+        guard let address = CaptureLink.webAddress(urlString), let url = URL(string: address) else { return nil }
 
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
@@ -30,15 +32,54 @@ final class ImageDownloadService: ImageDownloadServiceProtocol, Sendable {
         )
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (bytes, response) = try await Self.session.bytes(for: request)
             guard let httpResponse = response as? HTTPURLResponse,
-                  (200...299).contains(httpResponse.statusCode) else {
+                  (200...299).contains(httpResponse.statusCode),
+                  httpResponse.expectedContentLength <= Int64(Self.maxBytes) else {
+                bytes.task.cancel()
                 return nil
             }
+            var buffer: [UInt8] = []
+            buffer.reserveCapacity(256 * 1024)
+            for try await byte in bytes {
+                buffer.append(byte)
+                if buffer.count > Self.maxBytes {
+                    bytes.task.cancel()
+                    return nil
+                }
+            }
+            let data = Data(buffer)
+            guard Self.hasUsableSize(data) else { return nil }
             return compressImageData(data)
         } catch {
             return nil
         }
+    }
+
+    private static let maxBytes = 10 * 1024 * 1024
+
+    /// The request's own timeout only counts silence, so a slow server could
+    /// hold it open. This one counts the whole download.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForResource = 45
+        return URLSession(configuration: configuration)
+    }()
+
+    /// Reads the size without decoding the picture. Leaves out the tiny
+    /// images that only count readers, and ones that would fill the memory.
+    /// A format whose size cannot be read is left to the decoder.
+    static func hasUsableSize(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return true }
+        return isUsable(width: width, height: height)
+    }
+
+    static func isUsable(width: Int, height: Int) -> Bool {
+        guard width >= 32, height >= 32, width <= 20_000, height <= 20_000 else { return false }
+        return width * height <= 60_000_000
     }
 
     /// Compress raw image data (e.g. from LPMetadataProvider) using the same resize/JPEG pipeline.

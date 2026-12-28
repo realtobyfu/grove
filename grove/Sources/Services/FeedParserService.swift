@@ -76,7 +76,8 @@ final class FeedParserService: NSObject, XMLParserDelegate {
                 }
             }
         case "enclosure", "media:content":
-            if isInItem, let url = attributeDict["url"] {
+            // A podcast's sound file or a video is not a picture.
+            if isInItem, let url = attributeDict["url"], !Self.isOtherMedia(attributeDict) {
                 let type = attributeDict["type"] ?? ""
                 if type.hasPrefix("image/") || articleImageURL.isEmpty {
                     articleImageURL = url
@@ -156,6 +157,13 @@ final class FeedParserService: NSObject, XMLParserDelegate {
     }
 
     // MARK: - Helpers
+
+    private static func isOtherMedia(_ attributes: [String: String]) -> Bool {
+        if let type = attributes["type"]?.lowercased(), !type.isEmpty { return !type.hasPrefix("image") }
+        if let medium = attributes["medium"]?.lowercased(), !medium.isEmpty { return medium != "image" }
+        let ending = URL(string: attributes["url"] ?? "")?.pathExtension.lowercased() ?? ""
+        return ["mp3", "m4a", "aac", "ogg", "wav", "mp4", "m4v", "mov", "webm", "pdf"].contains(ending)
+    }
 
     private func resetArticleFields() {
         articleTitle = ""

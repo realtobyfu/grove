@@ -9,6 +9,9 @@ enum NearbyReading {
     struct Result {
         var written: [Item] = []
         var unread: [Item] = []
+        /// Why an unread piece is here: the passage in it closest to what was
+        /// finished, in its author's words.
+        var passages: [UUID: String] = [:]
         var isEmpty: Bool { written.isEmpty && unread.isEmpty }
     }
 
@@ -24,7 +27,42 @@ enum NearbyReading {
             limit: 40,
             minScore: minScore
         )
-        return split(matches.map(\.id), of: items, excluding: item, limit: limit)
+        var result = split(matches.map(\.id), of: items, excluding: item, limit: limit)
+        let query = passageQuery(for: item)
+        for piece in result.unread {
+            result.passages[piece.id] = await EmbeddingIndexService.shared.closestPassage(
+                to: query, in: piece.id, fallbackText: storedText(of: piece)
+            )
+        }
+        return result
+    }
+
+    /// What the finished piece was about: its title, the user's words and
+    /// marks, then its summary. Only compared, never shown. Short, because a long text blurs the comparison with a passage.
+    static func passageQuery(for item: Item) -> String {
+        let marks = item.reflections.sorted { $0.createdAt > $1.createdAt }.prefix(5)
+        let parts = [item.title] + marks.map(\.content) + marks.compactMap(\.highlight)
+            + [item.summary ?? item.previewText ?? ""]
+        return parts
+            .map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
+    /// An article's own text when it is long enough to be the piece and not a
+    /// description of it.
+    static func storedText(of item: Item) -> String? {
+        guard item.type == .article, let content = item.content,
+              content.count >= ArticleReaderService.minimumExtractedLength else { return nil }
+        return content
+    }
+
+    /// One line on an unread piece when no passage of it is stored: its
+    /// summary, or its page's description when a model wrote the summary.
+    static func about(_ item: Item) -> String? {
+        [item.isSummaryGeneratedByAI ? nil : item.summary, item.content]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && $0 != item.title }
     }
 
     /// Keeps the index's order and sorts matches into the two groups.
