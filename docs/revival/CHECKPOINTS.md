@@ -27,6 +27,17 @@ A separate agent then read the three newest feature commits. It found no compile
 - The two paths, drawn as prototypes: `paths/a-reading-desk/shots/` and `paths/b-currents/shots/`.
 - The app itself: not yet. It needs a Mac. Build in Debug, launch with `-GroveDemoLibrary`, and photograph the sample library.
 
+## iOS release builds
+
+They have failed since July, in two ways. Only Xcode Cloud's short messages were available, not its logs, so the causes are likely and not proven.
+
+| When | Message | Likely cause | State |
+|---|---|---|---|
+| July and August | "Preparing build for App Store Connect failed" | The iOS app used the macOS key for the push entitlement | Fixed here |
+| November | "Exporting for App Store Distribution failed" | The learning widget was new, and its identifier may not have been registered | The widget was removed with the flashcards |
+
+If the export still fails, look at App Groups for `dev.tuist.grove` and `dev.tuist.grove.share-extension` first. The Mac app does not use an app group, so its working builds say nothing about that.
+
 ## Your library
 
 - The stored schema is unchanged: no new model, no new or removed property.

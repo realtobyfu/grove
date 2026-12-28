@@ -55,3 +55,4 @@
 - SwiftData `#Predicate` does not support enum member access (`.inbox`). Use `@Query` without filter + computed property instead.
 - GroveShareExtension compiles all of grove/Sources/. `@main` guarded with `#if !SHARE_EXTENSION`. `UIApplication.shared` unavailable — use `@Environment(\.openURL)`.
 - Tuist does not support mixing `sources` (glob) and `buildableFolders` for overlapping paths. Use `buildableFolders` consistently + compilation conditions for exclusions.
+- The push entitlement has a different key per platform: `aps-environment` on iOS, `com.apple.developer.aps-environment` on macOS. Keep the value `development`: export replaces it for the App Store.
