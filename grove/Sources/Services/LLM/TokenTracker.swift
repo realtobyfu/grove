@@ -72,13 +72,27 @@ final class TokenTracker {
         set { UserDefaults.standard.set(newValue, forKey: Self.budgetEnabledKey) }
     }
 
-    /// Monthly budget in tokens (default: 1,000,000).
+    /// The model name recorded for calls that Apple Intelligence answered.
+    nonisolated static let onDeviceModel = "apple-intelligence"
+
+    /// What one device may use of Grove's own cloud key in a month, in tokens.
+    nonisolated static let sharedKeyMonthlyLimit = 1_000_000
+
+    /// The month's limit in tokens. On Grove's own key it is fixed; with your
+    /// own key it is whatever you set (default: 1,000,000).
     var monthlyBudget: Int {
         get {
+            guard LLMServiceConfig.isBYOAllowed else { return Self.sharedKeyMonthlyLimit }
             let val = UserDefaults.standard.integer(forKey: Self.monthlyBudgetKey)
             return val > 0 ? val : 1_000_000
         }
         set { UserDefaults.standard.set(newValue, forKey: Self.monthlyBudgetKey) }
+    }
+
+    /// The limit always holds on Grove's own key, where Settings has no switch
+    /// for it. With your own key it holds only if you turned it on.
+    nonisolated static func isOverLimit(used: Int, limit: Int, isSharedKey: Bool, limitEnabled: Bool) -> Bool {
+        (isSharedKey || limitEnabled) && used >= limit
     }
 
     private init() {
@@ -122,19 +136,25 @@ final class TokenTracker {
         Self.cost(inputTokens: totalInputTokens, outputTokens: totalOutputTokens)
     }
 
-    /// Tokens used in the current calendar month.
+    /// Cloud tokens used in the current calendar month. On-device calls cost
+    /// nothing, so they don't count toward the limit.
     var currentMonthTokens: Int {
         let calendar = Calendar.current
         let now = Date()
         let startOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         return entries
-            .filter { $0.timestamp >= startOfMonth }
+            .filter { $0.timestamp >= startOfMonth && $0.model != Self.onDeviceModel }
             .reduce(0) { $0 + $1.totalTokens }
     }
 
     /// Whether the monthly budget has been exceeded.
     var isBudgetExceeded: Bool {
-        budgetEnabled && currentMonthTokens >= monthlyBudget
+        Self.isOverLimit(
+            used: currentMonthTokens,
+            limit: monthlyBudget,
+            isSharedKey: !LLMServiceConfig.isBYOAllowed,
+            limitEnabled: budgetEnabled
+        )
     }
 
     /// Per-service aggregated usage, sorted descending by total tokens.

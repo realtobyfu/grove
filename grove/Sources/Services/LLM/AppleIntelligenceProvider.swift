@@ -54,7 +54,7 @@ actor AppleIntelligenceProvider: LLMProvider {
                         service: serviceName,
                         inputTokens: inputTokens,
                         outputTokens: outputTokens,
-                        model: "apple-intelligence"
+                        model: TokenTracker.onDeviceModel
                     )
                 }
             }
@@ -106,7 +106,7 @@ actor AppleIntelligenceProvider: LLMProvider {
                     service: service,
                     inputTokens: inputTokens,
                     outputTokens: outputTokens,
-                    model: "apple-intelligence"
+                    model: TokenTracker.onDeviceModel
                 )
             }
 

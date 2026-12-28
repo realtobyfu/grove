@@ -94,4 +94,15 @@ struct LLMProviderTests {
         #expect(prepared?.history.isEmpty == true)
         #expect(prepared?.prompt == "The premise about incentives.")
     }
+
+    @Test func sharedKeyIsAlwaysLimited() {
+        func isOver(_ used: Int, shared: Bool, enabled: Bool) -> Bool {
+            TokenTracker.isOverLimit(used: used, limit: 1_000, isSharedKey: shared, limitEnabled: enabled)
+        }
+        #expect(isOver(1_000, shared: true, enabled: false))
+        #expect(!isOver(999, shared: true, enabled: false))
+        // With your own key the limit is your choice.
+        #expect(!isOver(5_000, shared: false, enabled: false))
+        #expect(isOver(1_000, shared: false, enabled: true))
+    }
 }

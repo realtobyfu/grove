@@ -104,7 +104,7 @@ enum LLMError: Error, Equatable, Sendable {
         case .apiKeyMissing:
             return "Cloud AI is unavailable."
         case .budgetExceeded:
-            return "Monthly token budget exceeded."
+            return "This month's limit for cloud AI is used up. It resets at the start of next month."
         case .invalidURL:
             return "Invalid API URL."
         case .networkError:
