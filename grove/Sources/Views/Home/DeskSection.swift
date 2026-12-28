@@ -1,18 +1,18 @@
 import SwiftUI
 import SwiftData
 
-/// The desk: one picture for the piece being read, then the others as plain
-/// titles. What has been read is in color, or in black for a title; the rest
-/// is grey. So nothing has to say where reading stopped. Shared by Today on
-/// every platform.
+/// The desk: the piece being read, then the others in a plain list. Where
+/// there is room each has a small picture and one line on what it is about;
+/// on iPhone they are titles with the minutes left. Pictures are in color as
+/// far as the piece was read and grey after that. Shared by Today on every
+/// platform.
 struct DeskSection: View {
     let items: [Item]
     let onOpen: (Item) -> Void
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @ScaledMetric(relativeTo: .title) private var plainTitleSize: CGFloat = 52
-    @ScaledMetric(relativeTo: .title2) private var rowTitleSize: CGFloat = 21
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isCompact: Bool { horizontalSizeClass == .compact }
 
@@ -22,18 +22,13 @@ struct DeskSection: View {
         let pieces = placed + partRead
 
         if let current = pieces.first {
-            VStack(alignment: .leading, spacing: isCompact ? 32 : 56) {
+            let others = pieces.dropFirst()
+            VStack(alignment: .leading, spacing: isCompact ? 32 : 40) {
                 lead(current)
-                if pieces.count > 1 {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(pieces.dropFirst()) { item in
-                            Button { open(item) } label: { row(item) }
-                                .buttonStyle(.plain)
-                                .contextMenu { DeskMenuItems(item: item) }
-                        }
-                    }
-                }
+                list("Also reading", others.filter { $0.readingProgress > 0 })
+                list("Not started", others.filter { $0.readingProgress <= 0 })
             }
+            .frame(maxWidth: 860, alignment: .leading)
         } else {
             Text("What you start reading waits here.")
                 .font(.groveBody)
@@ -50,50 +45,33 @@ struct DeskSection: View {
 
     private func lead(_ item: Item) -> some View {
         Button { open(item) } label: {
-            if let picture = item.thumbnail.flatMap(ReadingPicture.image(from:)) {
-                if isCompact {
-                    VStack(alignment: .leading, spacing: Spacing.xl) {
-                        ReadingPicture(image: picture, progress: item.readingProgress)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 230)
-                        leadText(item)
-                    }
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 44) {
-                            ReadingPicture(image: picture, progress: item.readingProgress)
-                                .frame(width: 440, height: 293)
-                            // ViewThatFits compares ideal widths, and a text's
-                            // ideal width is its whole unwrapped line.
-                            leadText(item)
-                                .frame(minWidth: 240, idealWidth: 240, maxWidth: .infinity, alignment: .leading)
-                        }
-                        VStack(alignment: .leading, spacing: Spacing.xl) {
-                            ReadingPicture(image: picture, progress: item.readingProgress)
-                                .frame(maxWidth: 440)
-                                .frame(height: 260)
-                            leadText(item)
-                        }
-                    }
+            if isCompact {
+                VStack(alignment: .leading, spacing: Spacing.lg) {
+                    DeskPicture(item: item)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 200)
+                    leadText(item)
                 }
             } else {
-                VStack(alignment: .leading, spacing: Spacing.xxl) {
-                    Text(ReadingDesk.shadedTitle(item))
-                        .font(.custom("Newsreader-Medium", fixedSize: plainTitleSize))
-                        .lineLimit(4)
-                        .minimumScaleFactor(0.6)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: Spacing.lg) {
-                        CarryOnMark()
-                        time(item)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: Spacing.xxxl) {
+                        DeskPicture(item: item)
+                            .frame(width: 332, height: 221)
+                        // ViewThatFits compares ideal widths, and a text's
+                        // ideal width is its whole unwrapped line.
+                        leadText(item)
+                            .frame(minWidth: 240, idealWidth: 240, maxWidth: .infinity, alignment: .leading)
+                    }
+                    VStack(alignment: .leading, spacing: Spacing.lg) {
+                        DeskPicture(item: item)
+                            .frame(maxWidth: 440)
+                            .frame(height: 221)
+                        leadText(item)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .buttonStyle(.plain)
-        .multilineTextAlignment(.leading)
-        .contentShape(Rectangle())
         .contextMenu { DeskMenuItems(item: item) }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
@@ -107,92 +85,214 @@ struct DeskSection: View {
                 .font(.groveTitle)
                 .foregroundStyle(Color.textPrimary)
                 .lineLimit(4)
-                .fixedSize(horizontal: false, vertical: true)
-            time(item)
+            if let about = about(item) {
+                Text(about)
+                    .font(.groveBody)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(3)
+            }
+            if let words = ReadingDesk.lastWords(on: item) {
+                Text("“\(words)”")
+                    .font(.groveGhostText)
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(2)
+            }
+            // The whole block opens the piece; these words say that it does.
+            HStack(spacing: Spacing.lg) {
+                Text(item.readingProgress > 0 ? "Carry on" : "Read")
+                    .font(.groveBody)
+                    .foregroundStyle(Color.textPrimary)
+                    .padding(.horizontal, Spacing.md)
+                    .padding(.vertical, Spacing.xsm)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Radius.control).stroke(Color.textPrimary, lineWidth: 1)
+                    }
+                    .fixedSize()
+                Text(details(item).joined(separator: " · "))
+                    .font(.groveMeta)
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(2)
+            }
+            .padding(.top, Spacing.xs)
         }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .contentShape(Rectangle())
     }
 
     // MARK: - The others
 
-    private func row(_ item: Item) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.xxl) {
-            Text(ReadingDesk.shadedTitle(item))
-                .font(.custom("Newsreader-Medium", fixedSize: rowTitleSize))
+    @ViewBuilder
+    private func list(_ heading: String, _ pieces: [Item]) -> some View {
+        if !pieces.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                DeskHeading(title: heading, count: pieces.count)
+                ForEach(pieces) { item in
+                    Button { open(item) } label: {
+                        if isCompact { titleRow(item) } else { row(item) }
+                    }
+                        .buttonStyle(.plain)
+                        .contextMenu { DeskMenuItems(item: item) }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel(spokenLabel(item))
+                }
+            }
+        }
+    }
+
+    /// iPhone: the title and how long is left.
+    private func titleRow(_ item: Item) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.lg))
+        return layout {
+            Text(item.title)
+                .font(.groveItemTitle)
+                .foregroundStyle(Color.textPrimary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            time(item)
+            if let time = time(item) {
+                Text(time)
+                    .font(.groveMeta)
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize()
+            }
         }
         .multilineTextAlignment(.leading)
         .padding(.vertical, Spacing.sm)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenLabel(item))
     }
 
-    @ViewBuilder
-    private func time(_ item: Item) -> some View {
-        if let text = timeText(item) {
-            Text(text)
-                .font(.groveBodySecondary)
+    private func row(_ item: Item) -> some View {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        return HStack(alignment: stacked ? .top : .center, spacing: stacked ? 14 : Spacing.xl) {
+            DeskPicture(item: item)
+                .frame(width: stacked ? 84 : 108, height: stacked ? 56 : 72)
+
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text(item.title)
+                    .font(.groveItemTitle)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(2)
+                if let about = about(item) {
+                    Text(about)
+                        .font(.groveBodySecondary)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(stacked ? 2 : 1)
+                }
+                if stacked, !details(item).isEmpty {
+                    Text(details(item).joined(separator: " · "))
+                        .font(.groveMeta)
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !stacked {
+                VStack(alignment: .trailing, spacing: 2) {
+                    ForEach(details(item), id: \.self) { Text($0).lineLimit(1) }
+                }
+                .font(.groveMeta)
                 .foregroundStyle(Color.textSecondary)
-                .lineLimit(1)
-                .fixedSize()
+                .frame(maxWidth: 180, alignment: .trailing)
+                .fixedSize(horizontal: true, vertical: false)
+            }
         }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, Spacing.sm)
+        .contentShape(Rectangle())
     }
 
-    private func timeText(_ item: Item) -> String? {
+    // MARK: - Words
+
+    /// What it is about: its one-line summary, or how it starts.
+    private func about(_ item: Item) -> String? {
+        [item.summary, item.previewText]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && $0 != item.title }
+    }
+
+    /// The time left, and the board it is kept for.
+    private func details(_ item: Item) -> [String] {
+        [time(item), item.boards.first?.title].compactMap { $0 }
+    }
+
+    private func time(_ item: Item) -> String? {
         ReadingDesk.minutesLeft(item).map { item.readingProgress > 0 ? "\($0) min left" : "\($0) min" }
     }
 
     /// Color alone never carries how far a piece was read.
     private func spokenLabel(_ item: Item) -> String {
         var parts = [item.title]
+        if let about = about(item) { parts.append(String(about.prefix(200))) }
         if item.readingProgress > 0 {
             parts.append("\(Int((min(item.readingProgress, 1) * 100).rounded())) percent read")
         }
-        if let time = timeText(item) { parts.append(time) }
-        return parts.joined(separator: ", ")
+        return (parts + details(item)).joined(separator: ", ")
     }
 }
 
-/// A cover in color as far as the piece was read and in pale grey after it,
-/// with the way back in on the line between them.
-private struct ReadingPicture: View {
-    let image: Image
-    let progress: Double
-
-    private static let markInset: CGFloat = 36
-
-    static func image(from data: Data) -> Image? {
-        #if os(macOS)
-        NSImage(data: data).map(Image.init(nsImage:))
-        #else
-        UIImage(data: data).map(Image.init(uiImage:))
-        #endif
-    }
+/// "ALSO READING 3", in the app's section-heading type.
+struct DeskHeading: View {
+    let title: String
+    let count: Int
 
     var body: some View {
+        HStack(spacing: Spacing.sm) {
+            Text(title)
+            Text("\(count)").foregroundStyle(Color.textPrimary)
+        }
+        .sectionHeaderStyle()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A cover in color as far as the piece was read and in pale grey after it.
+/// Without a cover, a few lines of text in ink and in grey.
+private struct DeskPicture: View {
+    let item: Item
+
+    var body: some View {
+        let progress = min(max(item.readingProgress, 0), 1)
         GeometryReader { proxy in
             let size = proxy.size
-            let edge = size.width * min(max(progress, 0), 1)
-            ZStack(alignment: .topLeading) {
-                Color.bgInput
-                fill(size).saturation(0).opacity(0.42)
-                fill(size)
-                    .mask(alignment: .leading) { Rectangle().frame(width: edge) }
-                CarryOnMark()
-                    .position(
-                        x: min(max(edge, Self.markInset), max(size.width - Self.markInset, Self.markInset)),
-                        y: size.height - Self.markInset - Spacing.sm
-                    )
+            if let image = item.thumbnail.flatMap(Self.image(from:)) {
+                ZStack(alignment: .topLeading) {
+                    Color.bgInput
+                    fill(image, size).saturation(0).opacity(0.42)
+                    fill(image, size)
+                        .mask(alignment: .leading) { Rectangle().frame(width: size.width * progress) }
+                }
+            } else {
+                let inset = min(Spacing.xxl, size.width * 0.12)
+                ZStack(alignment: .leading) {
+                    lines.foregroundStyle(Color.borderPrimary)
+                    lines.foregroundStyle(Color.textTertiary)
+                        .mask(alignment: .leading) {
+                            Rectangle().frame(width: max(size.width - inset * 2, 0) * progress)
+                        }
+                }
+                .padding(inset)
+                .background(Color.bgCard)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.control))
         .accessibilityHidden(true)
     }
 
-    private func fill(_ size: CGSize) -> some View {
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<5, id: \.self) { index in
+                Rectangle().frame(height: 1.5)
+                if index < 4 { Spacer(minLength: 0) }
+            }
+        }
+    }
+
+    private func fill(_ image: Image, _ size: CGSize) -> some View {
         image
             .resizable()
             .interpolation(.high)
@@ -200,15 +300,13 @@ private struct ReadingPicture: View {
             .frame(width: size.width, height: size.height)
             .clipped()
     }
-}
 
-private struct CarryOnMark: View {
-    var body: some View {
-        Image(systemName: "arrow.right")
-            .font(.system(size: 18, weight: .medium))
-            .foregroundStyle(Color.textInverse)
-            .frame(width: 48, height: 48)
-            .background(Color.textPrimary, in: Circle())
+    private static func image(from data: Data) -> Image? {
+        #if os(macOS)
+        NSImage(data: data).map(Image.init(nsImage:))
+        #else
+        UIImage(data: data).map(Image.init(uiImage:))
+        #endif
     }
 }
 

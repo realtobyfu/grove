@@ -16,6 +16,7 @@ enum DemoLibrary {
 
         let loop = article(
             "Keep the Loop Small", host: "fieldnotes.example", minutes: 9, progress: 0.4, daysAgo: 1,
+            about: "Why an agent should check its work after every step and not only at the end.",
             paragraphs: [
                 "Most of the trouble with coding agents starts before the model writes a line. It starts when we hand over a task that takes forty steps and then look only at the end.",
                 "The most useful habit is also the plainest. After each step, run a check that does not depend on the model’s opinion: a build, a test, a file that must exist.",
@@ -32,6 +33,7 @@ enum DemoLibrary {
 
         let reversible = article(
             "Reversible by Default", host: "systems.example", minutes: 6, progress: 0.2, daysAgo: 4,
+            about: "Ask what a step costs to take back, not whether you trust the one taking it.",
             paragraphs: [
                 "Trust is the wrong unit. The useful question about any step is what it costs to take back.",
                 "Work that can be undone needs no permission. Work that cannot be undone needs a person, once, before it starts.",
@@ -48,6 +50,7 @@ enum DemoLibrary {
         // No picture on this one, to show the plain cover.
         let owner = article(
             "One Owner for Every Value", host: "swiftnotes.example", minutes: 5, progress: 0.5, daysAgo: 6,
+            about: "Most view bugs come from the same value living in two places.",
             paragraphs: [
                 "When two places hold the same state, one of them is wrong and you do not know which.",
                 "Give every value one owner and pass it down. Most view bugs are two owners disagreeing.",
@@ -79,7 +82,7 @@ enum DemoLibrary {
 
     private static func article(
         _ title: String, host: String, minutes: Int, progress: Double, daysAgo: Int,
-        paragraphs: [String], board: Board? = nil, in context: ModelContext
+        about: String? = nil, paragraphs: [String], board: Board? = nil, in context: ModelContext
     ) -> Item {
         let item = Item(title: title, type: .article)
         let slug = title.lowercased().replacingOccurrences(of: " ", with: "-")
@@ -89,7 +92,7 @@ enum DemoLibrary {
         item.updatedAt = item.createdAt
         item.readTimeMinutes = minutes
         item.readingProgress = progress
-        item.summary = paragraphs.first
+        item.summary = about ?? paragraphs.first
         context.insert(item)
         if let board { item.boards.append(board) }
 

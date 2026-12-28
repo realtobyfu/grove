@@ -1,6 +1,5 @@
 import Foundation
 import SwiftData
-import SwiftUI
 
 /// What is being read now. The desk is a short list the user keeps, plus
 /// pieces they started and left. Nothing here changes an item on its own:
@@ -43,40 +42,6 @@ enum ReadingDesk {
         guard let minutes = item.readTimeMinutes, minutes > 0 else { return nil }
         let left = Double(minutes) * (1 - min(max(item.readingProgress, 0), 1))
         return max(1, Int(left.rounded(.up)))
-    }
-
-    /// Splits a title where reading stopped, at the nearest whole word. A
-    /// piece that was started always has a word read, and one that is not
-    /// finished always has a word left, when there are two or more.
-    static func splitTitle(_ title: String, progress: Double) -> (read: String, rest: String) {
-        guard progress > 0 else { return ("", title) }
-        guard progress < 1 else { return (title, "") }
-        let words = title.split(separator: " ", omittingEmptySubsequences: true)
-        guard words.count > 1 else { return (title, "") }
-
-        let target = Double(title.count) * progress
-        var best = 1
-        var length = 0
-        var smallestGap = Double.infinity
-        for count in 1..<words.count {
-            length += words[count - 1].count + (count > 1 ? 1 : 0)
-            let gap = abs(Double(length) - target)
-            if gap < smallestGap {
-                smallestGap = gap
-                best = count
-            }
-        }
-        return (words[..<best].joined(separator: " "), " " + words[best...].joined(separator: " "))
-    }
-
-    /// The title in ink as far as it was read, and in grey after that.
-    static func shadedTitle(_ item: Item) -> AttributedString {
-        let parts = splitTitle(item.title, progress: item.readingProgress)
-        var read = AttributedString(parts.read)
-        read.foregroundColor = Color.textPrimary
-        var rest = AttributedString(parts.rest)
-        rest.foregroundColor = Color.textMuted
-        return read + rest
     }
 
     /// The last thing the user wrote about this, for a small sheet.

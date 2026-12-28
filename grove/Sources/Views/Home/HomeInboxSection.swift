@@ -19,7 +19,7 @@ struct HomeInboxSection: View {
     }
 }
 
-/// "6 in the inbox", which opens and closes the inbox under it.
+/// "INBOX 6", which opens and closes the inbox under it.
 struct InboxLine: View {
     let count: Int
     @Binding var isExpanded: Bool
@@ -30,8 +30,7 @@ struct InboxLine: View {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { isExpanded.toggle() }
         } label: {
             HStack(spacing: Spacing.sm) {
-                Text("\(count) in the inbox")
-                    .font(.groveBody)
+                DeskHeading(title: "Inbox", count: count)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .medium))
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
