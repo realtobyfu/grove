@@ -57,6 +57,8 @@ struct ItemReaderWebViewPanel: View {
     @AppStorage(ReaderTypographySettings.isWideKey) private var readerIsWide = false
     @AppStorage(ReaderTypographySettings.useSerifKey) private var readerUseSerif = true
 
+    @AppStorage(MarginNotes.isShownKey) private var showsYourNotes = true
+
     private var readerTypography: ReaderTypographySettings {
         ReaderTypographySettings(sizeStep: readerSizeStep, isWide: readerIsWide, useSerif: readerUseSerif)
     }
@@ -384,11 +386,22 @@ struct ItemReaderWebViewPanel: View {
                 hasMountedWebView = true
                 vm.pendingNavigationURL = linkURL
                 vm.pendingNavigationToken += 1
+            },
+            findNotes: showsYourNotes ? findNotes : nil,
+            onOpenNote: { id in
+                let matches: [Item] = modelContext.fetchAll(predicate: #Predicate<Item> { $0.id == id })
+                if let item = matches.first { open(item) }
             }
         )
         #if os(iOS)
         .ignoresSafeArea(edges: .bottom)
         #endif
+    }
+
+    /// Notes on the piece itself are in the reflections panel already.
+    private func findNotes(for paragraphs: [String]) async -> [MarginNotes.Placement] {
+        let reading = Set([vm.item.id, capturedItem?.id].compactMap { $0 })
+        return await MarginNotesFinder.find(for: paragraphs, leavingOut: reading, in: modelContext.container)
     }
 
     @ViewBuilder
@@ -991,6 +1004,8 @@ struct ItemReaderWebViewPanel: View {
                     Text("Wide").tag(true)
                 }
                 .pickerStyle(.inline)
+
+                Toggle("Your Notes Beside the Text", isOn: $showsYourNotes)
             } else {
                 Section("Zoom \u{2014} \(vm.zoomPercentage)%") {
                     Button("Zoom In", systemImage: "plus.magnifyingglass") { vm.zoomIn() }

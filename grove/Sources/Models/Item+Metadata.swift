@@ -10,6 +10,7 @@ private enum Key {
     static let overviewEditKept = "overviewEditKept"
     static let overviewGenerated = "overviewGenerated"
     static let overviewFromLegacyContent = "overviewFromLegacyContent"
+    static let chatTextIDs = "chatTextIDs"
     static let summaryGeneratedByAI = "summaryGeneratedByAI"
     static let summaryReviewPending = "summaryReviewPending"
     static let overviewReviewPending = "overviewReviewPending"
@@ -132,6 +133,16 @@ extension Item {
     private(set) var isOverviewFromLegacyContent: Bool {
         get { flag(Key.overviewFromLegacyContent) }
         set { setFlag(Key.overviewFromLegacyContent, newValue) }
+    }
+
+    /// Text saved here from a chat, which AI wrote: the ids of the reflections
+    /// that hold it, and the item's own id when it is the note itself. Kept
+    /// here because a reflection forgets its chat when the chat is deleted.
+    var chatTextIDs: Set<UUID> {
+        get { Set((metadata[Key.chatTextIDs] ?? "").split(separator: ",").compactMap { UUID(uuidString: String($0)) }) }
+        set {
+            metadata[Key.chatTextIDs] = newValue.isEmpty ? nil : newValue.map(\.uuidString).sorted().joined(separator: ",")
+        }
     }
 
     var isSummaryGeneratedByAI: Bool {

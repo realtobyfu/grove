@@ -606,6 +606,7 @@ final class DialecticsService: DialecticsServiceProtocol {
         context.insert(block)
         item.reflections.append(block)
         conversation.createdReflections.append(block)
+        item.chatTextIDs.insert(block.id)
         try? context.save()
         WikiLinkSync.sync(item: item, content: content, modelContext: context)
         return block
@@ -624,6 +625,7 @@ final class DialecticsService: DialecticsServiceProtocol {
 
         let item = Item(title: trimmedTitle, type: .note)
         item.content = content
+        item.chatTextIDs = [item.id]
         item.status = .active
         context.insert(item)
 

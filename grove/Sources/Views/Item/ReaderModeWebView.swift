@@ -1157,6 +1157,10 @@ struct ReaderModeWebView: NSViewRepresentable {
     var onSelectionGeometry: ((WebSelectionGeometry?) -> Void)?
     var onScrollProgress: ((Double) -> Void)?
     var onOpenExternalLink: ((URL) -> Void)?
+    /// Finds the user's notes for the page's paragraphs. Nil shows none.
+    var findNotes: (@MainActor ([String]) async -> [MarginNotes.Placement])?
+    /// Opens the piece a note was written on.
+    var onOpenNote: ((UUID) -> Void)?
 
     func makeCoordinator() -> ReaderModeCoordinator {
         ReaderModeCoordinator(
@@ -1189,6 +1193,7 @@ struct ReaderModeWebView: NSViewRepresentable {
             onScrollProgress: onScrollProgress,
             onOpenExternalLink: onOpenExternalLink
         )
+        ReaderModeSupport.updateNotes(webView, coordinator: context.coordinator, find: findNotes, onOpen: onOpenNote)
     }
 }
 #endif
@@ -1218,6 +1223,10 @@ struct ReaderModeWebView: UIViewRepresentable {
     var onSelectionGeometry: ((WebSelectionGeometry?) -> Void)?
     var onScrollProgress: ((Double) -> Void)?
     var onOpenExternalLink: ((URL) -> Void)?
+    /// Finds the user's notes for the page's paragraphs. Nil shows none.
+    var findNotes: (@MainActor ([String]) async -> [MarginNotes.Placement])?
+    /// Opens the piece a note was written on.
+    var onOpenNote: ((UUID) -> Void)?
 
     func makeCoordinator() -> ReaderModeCoordinator {
         ReaderModeCoordinator(
@@ -1274,6 +1283,7 @@ struct ReaderModeWebView: UIViewRepresentable {
             onScrollProgress: onScrollProgress,
             onOpenExternalLink: onOpenExternalLink
         )
+        ReaderModeSupport.updateNotes(webView, coordinator: coordinator, find: findNotes, onOpen: onOpenNote)
         coordinator.onFindResult = onFindResult
         if coordinator.loadedArticleKey != loadedKey {
             // A different article was just loaded: its document carries no
@@ -1504,6 +1514,12 @@ enum ReaderModeSupport {
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
         ))
+        userContentController.addUserScript(WKUserScript(
+            source: ReaderTemplate.marginNotesJS,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+        userContentController.add(coordinator, name: "openNote")
         userContentController.add(coordinator, name: "selectionChanged")
         userContentController.add(coordinator, name: "readingProgress")
         config.userContentController = userContentController
@@ -1533,6 +1549,9 @@ enum ReaderModeSupport {
         // renders the saved highlights without the ink-in animation.
         coordinator.lastAppliedHighlights = nil
         coordinator.pendingRestoreProgress = restorableProgress(initialProgress)
+        coordinator.notesTask?.cancel()
+        coordinator.hasPlacedNotes = false
+        coordinator.isDocumentReady = false
         let html = ReaderTemplate.page(
             article: article,
             typography: typography,
@@ -1624,6 +1643,49 @@ enum ReaderModeSupport {
         )
     }
 
+    /// Keeps what the page needs to find notes, and finds or removes them when
+    /// the setting changes.
+    static func updateNotes(
+        _ webView: WKWebView,
+        coordinator: ReaderModeCoordinator,
+        find: (@MainActor ([String]) async -> [MarginNotes.Placement])?,
+        onOpen: ((UUID) -> Void)?
+    ) {
+        coordinator.findNotes = find
+        coordinator.onOpenNote = onOpen
+        placeNotes(webView, coordinator: coordinator)
+    }
+
+    /// Once per document, after it is on screen: reads its paragraphs, finds
+    /// the notes in the background, and puts them beside the text.
+    static func placeNotes(_ webView: WKWebView, coordinator: ReaderModeCoordinator) {
+        guard coordinator.isDocumentReady,
+              coordinator.hasPlacedNotes != (coordinator.findNotes != nil) else { return }
+        coordinator.notesTask?.cancel()
+        coordinator.notesTask = nil
+
+        guard let find = coordinator.findNotes else {
+            coordinator.hasPlacedNotes = false
+            coordinator.shownNoteIDs = []
+            webView.evaluateJavaScript(ReaderTemplate.placeNotesJS([]), completionHandler: nil)
+            return
+        }
+
+        coordinator.hasPlacedNotes = true
+        let key = coordinator.loadedArticleKey
+        webView.evaluateJavaScript(ReaderTemplate.paragraphsJS) { [weak webView, weak coordinator] result, _ in
+            guard let paragraphs = result as? [String], !paragraphs.isEmpty, let coordinator,
+                  coordinator.loadedArticleKey == key, coordinator.hasPlacedNotes else { return }
+            coordinator.notesTask?.cancel()
+            coordinator.notesTask = Task(priority: .utility) { [weak webView, weak coordinator] in
+                let notes = await find(paragraphs)
+                guard !Task.isCancelled, !notes.isEmpty, let webView, let coordinator else { return }
+                coordinator.shownNoteIDs = Set(notes.map(\.note.itemID))
+                webView.evaluateJavaScript(ReaderTemplate.placeNotesJS(notes), completionHandler: nil)
+            }
+        }
+    }
+
     /// What one highlight pass should inject, or nil when the document already
     /// carries exactly `desired`. `previous` is the set last injected into this
     /// document — nil on its first pass, when nothing animates; afterwards only
@@ -1671,6 +1733,16 @@ final class ReaderModeCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate,
     /// freshly loaded document, which is what keeps old highlights from
     /// animating in on arrival.
     var lastAppliedHighlights: [String]? = nil
+    /// The user's own notes beside the text. See `MarginNotes`.
+    var findNotes: (@MainActor ([String]) async -> [MarginNotes.Placement])? = nil
+    var onOpenNote: ((UUID) -> Void)? = nil
+    var notesTask: Task<Void, Never>? = nil
+    /// True once notes were asked for in the current document.
+    var hasPlacedNotes = false
+    /// The pieces a click may open; anything else the page sends is ignored.
+    var shownNoteIDs: Set<UUID> = []
+    /// False from load until didFinish.
+    var isDocumentReady = false
     #if os(iOS)
     /// Find-in-page bookkeeping for the iOS reader (driven from the iOS
     /// `ReaderModeWebView`); macOS Reader mode has no find of its own.
@@ -1749,6 +1821,8 @@ final class ReaderModeCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate,
             webView.evaluateJavaScript("window.__groveScrollToText('\(escaped)');", completionHandler: nil)
         }
         ReaderModeSupport.applyHighlights(webView, coordinator: self, documentIsReady: true)
+        isDocumentReady = true
+        ReaderModeSupport.placeNotes(webView, coordinator: self)
         #if os(iOS)
         readerDocumentDidFinish(webView)
         #endif
@@ -1768,6 +1842,10 @@ final class ReaderModeCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate,
                 onScrollProgress?(fraction)
             } else if let number = message.body as? NSNumber {
                 onScrollProgress?(number.doubleValue)
+            }
+        case "openNote":
+            if let id = (message.body as? String).flatMap(UUID.init(uuidString:)), shownNoteIDs.contains(id) {
+                onOpenNote?(id)
             }
         default:
             break

@@ -452,7 +452,7 @@ struct ReaderTemplateTests {
     // MARK: - Every injected script is valid JavaScript
 
     enum InjectedScript: String, CaseIterable, Sendable {
-        case selectionReporter, syntaxHighlight, highlightMarks, progressReporter, scrollToText
+        case selectionReporter, syntaxHighlight, highlightMarks, progressReporter, scrollToText, marginNotes
 
         var source: String {
             switch self {
@@ -461,6 +461,7 @@ struct ReaderTemplateTests {
             case .highlightMarks: ReaderTemplate.highlightMarksJS
             case .progressReporter: ReaderTemplate.progressReporterJS
             case .scrollToText: ReaderTemplate.scrollToTextJS
+            case .marginNotes: ReaderTemplate.marginNotesJS
             }
         }
     }

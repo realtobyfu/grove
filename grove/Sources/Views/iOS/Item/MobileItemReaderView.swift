@@ -28,6 +28,8 @@ struct MobileItemReaderView: View {
     @AppStorage(ReaderTypographySettings.isWideKey) private var readerIsWide = false
     @AppStorage(ReaderTypographySettings.useSerifKey) private var readerUseSerif = true
 
+    @AppStorage(MarginNotes.isShownKey) private var showsYourNotes = true
+
     @State private var dialecticsService = DialecticsService()
     @State private var showReflections = false
     @State private var showFindBar = false
@@ -536,8 +538,18 @@ struct MobileItemReaderView: View {
             onTextSelected: { text in selectedText = text },
             onSelectionGeometry: { geometry in selectionGeometry = geometry },
             onScrollProgress: { fraction in updateReadingProgress(fraction) },
-            onOpenExternalLink: { link in openLinkFromReader(link) }
+            onOpenExternalLink: { link in openLinkFromReader(link) },
+            findNotes: showsYourNotes ? findNotes : nil,
+            onOpenNote: { id in
+                let matches: [Item] = modelContext.fetchAll(predicate: #Predicate<Item> { $0.id == id })
+                if let match = matches.first { openLinkedItem(match) }
+            }
         )
+    }
+
+    /// Notes on the piece itself are in its reflections already.
+    private func findNotes(for paragraphs: [String]) async -> [MarginNotes.Placement] {
+        await MarginNotesFinder.find(for: paragraphs, leavingOut: [item.id], in: modelContext.container)
     }
     #endif
 
@@ -1020,6 +1032,10 @@ struct MobileItemReaderView: View {
                 Label("Reset Text Size", systemImage: "arrow.counterclockwise")
             }
             .disabled(readerSizeStep == ReaderTypographySettings.defaultSizeStep)
+
+            Divider()
+
+            Toggle("Your Notes Beside the Text", isOn: $showsYourNotes)
         } label: {
             Label("Text Size", systemImage: "textformat.size")
         }
