@@ -65,8 +65,10 @@ struct ContentViewNotificationHandlers: ViewModifier {
                 viewModel.selection = .home
             }
             .onReceive(NotificationCenter.default.publisher(for: .groveGoToBoard)) { notification in
-                if let index = notification.object as? Int, index >= 1, index <= boards.count {
-                    viewModel.selection = .board(boards[index - 1].id)
+                // The sidebar's numbering: questions have their own page.
+                let listed = boards.filter { !$0.isQuestion }
+                if let index = notification.object as? Int, index >= 1, index <= listed.count {
+                    viewModel.selection = .board(listed[index - 1].id)
                 }
             }
         let step2 = step1

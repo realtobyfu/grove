@@ -29,6 +29,7 @@ struct iPadRootView: View {
 
     enum SidebarSelection: Hashable {
         case home
+        case questions
         case library
         case newsletters
         case board(UUID)
@@ -37,6 +38,7 @@ struct iPadRootView: View {
         var sceneStorageValue: String {
             switch self {
             case .home: "home"
+            case .questions: "questions"
             case .library: "library"
             case .newsletters: "newsletters"
             case .board(let id): "board:\(id.uuidString)"
@@ -47,6 +49,7 @@ struct iPadRootView: View {
         init?(sceneStorageValue: String) {
             if sceneStorageValue == "home" { self = .home }
             else if sceneStorageValue == "inbox" { self = .home }
+            else if sceneStorageValue == "questions" { self = .questions }
             else if sceneStorageValue == "library" { self = .library }
             else if sceneStorageValue == "newsletters" { self = .newsletters }
             else if sceneStorageValue == "chat" { self = .chat }
@@ -308,6 +311,9 @@ struct iPadRootView: View {
                     )
                     .tag(SidebarSelection.home)
 
+                Label("Questions", systemImage: "questionmark.circle")
+                    .tag(SidebarSelection.questions)
+
                 Label("Library", systemImage: "books.vertical")
                     .tag(SidebarSelection.library)
 
@@ -316,7 +322,7 @@ struct iPadRootView: View {
             }
 
             Section {
-                ForEach(boards) { board in
+                ForEach(boards.filter { !$0.isQuestion }) { board in
                     Label {
                         Text(board.title)
                     } icon: {
@@ -400,7 +406,7 @@ struct iPadRootView: View {
             Button("Go to Today") { sidebarSelection = .home }
                 .keyboardShortcut("0", modifiers: .command)
 
-            ForEach(Array(boards.prefix(9).enumerated()), id: \.element.id) { index, board in
+            ForEach(Array(boards.filter { !$0.isQuestion }.prefix(9).enumerated()), id: \.element.id) { index, board in
                 Button("Go to \(board.title)") { sidebarSelection = .board(board.id) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
@@ -419,6 +425,11 @@ struct iPadRootView: View {
             MobileHomeView(onOpenItem: { item in
                 openItemInPreferredContext(item)
             })
+        case .questions:
+            QuestionsView(
+                onOpenQuestion: { sidebarSelection = .board($0.id) },
+                onOpenItem: { openItemInPreferredContext($0) }
+            )
         case .library:
             MobileLibraryView(onOpenItem: { item in
                 openItemInPreferredContext(item)
@@ -546,7 +557,7 @@ struct iPadRootView: View {
 
     private func detailHostingSelection(for item: Item) -> SidebarSelection {
         switch sidebarSelection {
-        case .home?, .library?:
+        case .home?, .questions?, .library?:
             return sidebarSelection ?? preferredSidebarSelection(for: item)
         case .board(let boardID)? where item.boards.contains(where: { $0.id == boardID }):
             return .board(boardID)

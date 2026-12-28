@@ -1,8 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// A board as a page of thinking: where the user stands on its subject, then
-/// every passage and note gathered from its items.
+/// A board as a page of thinking: what the user thinks about its subject so
+/// far, then every passage and note gathered from its items. A question shows
+/// them under the pictures of the pieces they come from.
 struct BoardPassagesView: View {
     let board: Board
     let onOpenItem: (Item) -> Void
@@ -26,9 +27,17 @@ struct BoardPassagesView: View {
                     .accessibilityAddTraits(.isHeader)
 
                 positionSection(positions)
-                useSection(uses, hasPosition: !positions.isEmpty)
+                if !board.isQuestion {
+                    useSection(uses, hasPosition: !positions.isEmpty)
+                }
 
-                if passages.isEmpty {
+                if board.isQuestion {
+                    QuestionPieces(board: board, onOpenItem: onOpenItem)
+                        .id(board.id)
+                        .padding(.top, Spacing.md)
+                    useSection(uses, hasPosition: !positions.isEmpty)
+                        .padding(.top, Spacing.md)
+                } else if passages.isEmpty {
                     Text("Highlights and notes you make on this board's items gather here.")
                         .font(.groveBody)
                         .foregroundStyle(Color.textSecondary)
@@ -41,8 +50,8 @@ struct BoardPassagesView: View {
             }
             .padding(.horizontal, LayoutDimensions.contentPaddingH)
             .padding(.vertical, Spacing.xxxl)
-            .frame(maxWidth: 820, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: board.isQuestion ? 980 : 820, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: board.isQuestion ? .leading : .center)
         }
         .background(Color.bgPrimary)
         .onChange(of: board.id) {
@@ -52,20 +61,20 @@ struct BoardPassagesView: View {
         }
     }
 
-    // MARK: - Where I stand
+    // MARK: - What the user thinks so far
 
     @ViewBuilder
     private func positionSection(_ positions: [ReflectionBlock]) -> some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             if draftKind == .position {
-                editor(prompt: "Where do you stand on this today?")
+                editor(prompt: "What do you think so far?")
             } else if let current = positions.first {
                 Text(current.content)
                     .font(.groveBodyLarge)
                     .foregroundStyle(Color.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                Text("Where I stood on \(day(current.createdAt))")
+                Text("Written \(day(current.createdAt))")
                     .font(.groveMeta)
                     .foregroundStyle(Color.textTertiary)
                 HStack(spacing: Spacing.sm) {
@@ -81,7 +90,7 @@ struct BoardPassagesView: View {
                     ForEach(positions.dropFirst()) { datedLine($0) }
                 }
             } else {
-                Button("Write where I stand") { begin(.position) }
+                Button("Write what you think so far") { begin(.position) }
                     .buttonStyle(.grove(.secondary, size: .compact))
             }
         }

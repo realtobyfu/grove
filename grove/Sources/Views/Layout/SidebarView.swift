@@ -26,6 +26,14 @@ struct SidebarView: View {
         FeedSubscriptionService.unreadIssueCount(items: allItems, sources: feedSources)
     }
 
+    /// The page itself, or one question opened from it.
+    private var isOnQuestions: Bool {
+        if case .board(let id) = selection {
+            return boards.contains { $0.id == id && $0.isQuestion }
+        }
+        return selection == .questions
+    }
+
     private var viewModel: BoardViewModel {
         BoardViewModel(modelContext: modelContext)
     }
@@ -45,6 +53,12 @@ struct SidebarView: View {
                     ) { selection = .home }
 
                     SidebarRow(
+                        icon: "questionmark.circle",
+                        title: "Questions",
+                        isSelected: isOnQuestions
+                    ) { selection = .questions }
+
+                    SidebarRow(
                         icon: "books.vertical",
                         title: "Library",
                         isSelected: selection == .library
@@ -61,7 +75,8 @@ struct SidebarView: View {
                         .padding(.top, Spacing.xl)
                         .padding(.bottom, Spacing.xs)
 
-                    ForEach(boards) { board in
+                    // Questions have their own page, so the list stays short.
+                    ForEach(boards.filter { !$0.isQuestion }) { board in
                         boardRow(board)
                     }
                 }

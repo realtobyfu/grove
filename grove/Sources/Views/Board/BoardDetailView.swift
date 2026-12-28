@@ -111,6 +111,8 @@ struct BoardDetailView: View {
         }
         .onChange(of: board.id, initial: true) {
             sortOption = .dateAdded
+            // A question opens on its answer and passages, a board on its items.
+            viewMode = board.isQuestion ? .passages : .grid
         }
         .alert(
             "Delete Item",

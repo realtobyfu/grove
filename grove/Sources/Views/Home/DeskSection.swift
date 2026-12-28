@@ -255,14 +255,14 @@ struct DeskHeading: View {
 
 /// A cover in color as far as the piece was read and in pale grey after it.
 /// Without a cover, a few lines of text in ink and in grey.
-private struct DeskPicture: View {
+struct DeskPicture: View {
     let item: Item
 
     var body: some View {
-        let progress = min(max(item.readingProgress, 0), 1)
+        let progress = item.shownProgress
         GeometryReader { proxy in
             let size = proxy.size
-            if let image = item.thumbnail.flatMap(Self.image(from:)) {
+            if let image = Self.image(for: item) {
                 ZStack(alignment: .topLeading) {
                     Color.bgInput
                     fill(image, size).saturation(0).opacity(0.42)
@@ -304,11 +304,24 @@ private struct DeskPicture: View {
             .clipped()
     }
 
-    private static func image(from data: Data) -> Image? {
+    // The Questions page shows many of these, so each is decoded once.
+    #if os(macOS)
+    private static let cache = NSCache<NSString, NSImage>()
+    #else
+    private static let cache = NSCache<NSString, UIImage>()
+    #endif
+
+    private static func image(for item: Item) -> Image? {
+        guard let data = item.thumbnail else { return nil }
+        let key = "\(item.id)-\(data.count)" as NSString
         #if os(macOS)
-        NSImage(data: data).map(Image.init(nsImage:))
+        guard let image = cache.object(forKey: key) ?? NSImage(data: data) else { return nil }
+        cache.setObject(image, forKey: key)
+        return Image(nsImage: image)
         #else
-        UIImage(data: data).map(Image.init(uiImage:))
+        guard let image = cache.object(forKey: key) ?? UIImage(data: data) else { return nil }
+        cache.setObject(image, forKey: key)
+        return Image(uiImage: image)
         #endif
     }
 }

@@ -143,7 +143,7 @@ struct MobileBoardDetailView: View {
         }
         .onChange(of: board.id, initial: true) {
             sortOption = .dateAdded
-            viewMode = .grid
+            viewMode = board.isQuestion ? .passages : .grid
         }
         .alert(
             "Delete Item",

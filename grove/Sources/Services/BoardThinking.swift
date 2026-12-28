@@ -37,7 +37,7 @@ enum BoardThinking {
         if let existing = notes(for: board).first {
             note = existing
         } else {
-            note = Item(title: "Where I stand: \(board.title)", type: .note)
+            note = Item(title: "What I think: \(board.title)", type: .note)
             note.status = .active
             note.boardThinkingFor = board.id
             context.insert(note)

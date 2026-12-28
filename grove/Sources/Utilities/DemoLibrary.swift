@@ -13,6 +13,8 @@ enum DemoLibrary {
         let swift = Board(title: "Clearer Swift", icon: "swift")
         context.insert(agents)
         context.insert(swift)
+        let tools = Board(title: "Which tools are worth keeping?")
+        context.insert(tools)
 
         let loop = article(
             "Keep the Loop Small", host: "fieldnotes.example", minutes: 9, progress: 0.4, daysAgo: 1,
@@ -65,6 +67,21 @@ enum DemoLibrary {
             board: agents, in: context
         )
         ReadingDesk.finish(ask, sentence: "Put every question before the work, not in the middle of it.", in: context)
+
+        let plain = article(
+            "The Plain Tool Wins", host: "journal.example", minutes: 8, progress: 0.7, daysAgo: 3,
+            about: "Why the tools that last are the ones you stop noticing.",
+            paragraphs: ["A good tool is the one you do not think about while you use it."],
+            board: tools, in: context
+        )
+        plain.thumbnail = landscape()
+        mark(plain, "A good tool is the one you do not think about while you use it.", "", in: context)
+        _ = article(
+            "Against Settings", host: "swiftnotes.example", minutes: 11, progress: 0, daysAgo: 5,
+            about: "Every option is a decision the maker passed on to you.",
+            paragraphs: ["Every option is a decision the maker passed on to you."],
+            board: tools, in: context
+        )
 
         for (title, host) in [("What a Dry Run Leaves Out", "journal.example"), ("Reading Old Code Slowly", "fieldnotes.example")] {
             let item = article(title, host: host, minutes: 7, progress: 0, daysAgo: 2, paragraphs: [title + "."], in: context)

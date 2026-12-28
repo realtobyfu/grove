@@ -24,6 +24,8 @@ struct MobileLibraryView: View {
     var selectedBoard: Binding<UUID?>? = nil
     /// Pushes the board's detail page. Without it the board header is hidden.
     var onOpenBoard: ((UUID) -> Void)? = nil
+    /// Pushes the Questions page. The iPad has it in the sidebar instead.
+    var onOpenQuestions: (() -> Void)? = nil
 
     private var selectedBoardID: UUID? {
         get {
@@ -123,6 +125,10 @@ struct MobileLibraryView: View {
 
     private var itemList: some View {
         List {
+            if let onOpenQuestions {
+                questionsRow(onOpen: onOpenQuestions)
+            }
+
             // Board filter chip bar
             Section {
                 boardFilterChips
@@ -185,6 +191,40 @@ struct MobileLibraryView: View {
             .padding(.horizontal, LayoutDimensions.contentPaddingH)
             .padding(.vertical, Spacing.xs)
         }
+    }
+
+    // MARK: - Questions
+
+    private func questionsRow(onOpen: @escaping () -> Void) -> some View {
+        let count = boards.filter(\.isQuestion).count
+        return Button(action: onOpen) {
+            HStack(spacing: Spacing.sm) {
+                Label("Questions", systemImage: "questionmark.circle")
+                    .font(.groveBodyMedium)
+                    .foregroundStyle(Color.textPrimary)
+                Spacer(minLength: Spacing.sm)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.groveMeta)
+                        .foregroundStyle(Color.textTertiary)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.groveMeta)
+                    .fontWeight(.medium)
+                    .foregroundStyle(Color.textMuted)
+            }
+            .frame(minHeight: LayoutDimensions.minTouchTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(
+            top: 0,
+            leading: LayoutDimensions.contentPaddingH,
+            bottom: 0,
+            trailing: LayoutDimensions.contentPaddingH
+        ))
+        .listRowBackground(Color.bgPrimary)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Board header

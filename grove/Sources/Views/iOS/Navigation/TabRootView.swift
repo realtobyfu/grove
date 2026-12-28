@@ -16,6 +16,7 @@ struct TabRootView: View {
     @Query private var allItems: [Item]
     @Query(sort: \Board.sortOrder) private var boards: [Board]
     private struct LibraryBoardRoute: Hashable { let id: UUID }
+    private struct QuestionsRoute: Hashable {}
     @State private var selectedTab: Tab = .home
     @State private var libraryPath = NavigationPath()
     @State private var libraryBoardID: UUID?
@@ -61,9 +62,21 @@ struct TabRootView: View {
                         onOpenBoard: { boardID in
                             libraryBoardID = boardID
                             libraryPath.append(LibraryBoardRoute(id: boardID))
-                        }
+                        },
+                        onOpenQuestions: { libraryPath.append(QuestionsRoute()) }
                     )
                     .mobileSettingsToolbar()
+                        .navigationDestination(for: QuestionsRoute.self) { _ in
+                            QuestionsView(
+                                onOpenQuestion: { board in
+                                    libraryBoardID = board.id
+                                    libraryPath.append(LibraryBoardRoute(id: board.id))
+                                },
+                                onOpenItem: { libraryPath.append(MobileItemRoute(id: $0.id)) }
+                            )
+                            // Back from a question, new notes are for no board.
+                            .onAppear { libraryBoardID = nil }
+                        }
                         .navigationDestination(for: LibraryBoardRoute.self) { route in
                             if let board = boards.first(where: { $0.id == route.id }) {
                                 MobileBoardDetailView(board: board)

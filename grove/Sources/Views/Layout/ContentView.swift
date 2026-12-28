@@ -34,6 +34,7 @@ private final class WindowTrackingView: NSView {
 /// name so the stored "home" value stays stable.
 enum SidebarItem: Hashable, Codable {
     case home
+    case questions
     case newsletters
     case library
     case board(UUID)
@@ -43,6 +44,7 @@ enum SidebarItem: Hashable, Codable {
         switch self {
         case .home: "home"
         case .newsletters: "newsletters"
+        case .questions: "questions"
         case .library: "library"
         case .board(let id): "board:\(id.uuidString)"
         }
@@ -54,6 +56,7 @@ enum SidebarItem: Hashable, Codable {
         if sceneStorageValue == "home" { self = .home }
         else if sceneStorageValue == "inbox" { self = .home }
         else if sceneStorageValue == "newsletters" { self = .newsletters }
+        else if sceneStorageValue == "questions" { self = .questions }
         else if sceneStorageValue == "library" { self = .library }
         else if sceneStorageValue == "settings" { self = .home }
         else if sceneStorageValue.hasPrefix("board:"),
@@ -448,6 +451,14 @@ struct ContentView: View {
             switch viewModel.selection {
             case .home:
                 HomeView(selectedItem: $vm.selectedItem, openedItem: $vm.openedItem)
+            case .questions:
+                QuestionsView(
+                    onOpenQuestion: { viewModel.selection = .board($0.id) },
+                    onOpenItem: { item in
+                        viewModel.selectedItem = item
+                        viewModel.openedItem = item
+                    }
+                )
             case .library:
                 LibraryView(selectedItem: $vm.selectedItem, openedItem: $vm.openedItem)
             case .newsletters:
