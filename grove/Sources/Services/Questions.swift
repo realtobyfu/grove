@@ -20,11 +20,14 @@ enum Questions {
     static func pieces(of board: Board) -> [Item] {
         board.items
             .filter { $0.status == .active && $0.boardThinkingFor == nil }
+            // Read once for each piece: it is parsed from stored text.
+            .map { (item: $0, progress: $0.shownProgress) }
             .sorted {
-                $0.shownProgress == $1.shownProgress
-                    ? $0.createdAt > $1.createdAt
-                    : $0.shownProgress > $1.shownProgress
+                $0.progress == $1.progress
+                    ? $0.item.createdAt > $1.item.createdAt
+                    : $0.progress > $1.progress
             }
+            .map { $0.item }
     }
 
     /// Starts a question, with pieces for it if there are any. A board that
@@ -57,6 +60,8 @@ enum Questions {
                     $0.type != .note && ($0.status == .active || $0.status == .inbox)
                         && $0.finishedAt == nil && $0.readingProgress < 0.5
                         && !$0.isSuggestionDismissed
+                        // An issue that was opened and not kept is done with.
+                        && !($0.isFeedSuggestion && $0.isFeedIssueRead)
                         && !$0.boards.contains(where: \.isQuestion)
                 }
                 .sorted { $0.createdAt > $1.createdAt }

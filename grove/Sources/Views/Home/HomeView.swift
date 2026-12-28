@@ -93,7 +93,7 @@ struct RecentNotesSection: View {
             Text(ReadingDesk.noteLine(note))
                 .font(.groveListTitle)
                 .foregroundStyle(Color.textPrimary)
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(note.updatedAt.formatted(.relative(presentation: .named)))
                 .font(.groveMeta)

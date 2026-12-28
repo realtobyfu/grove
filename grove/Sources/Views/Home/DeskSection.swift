@@ -44,7 +44,7 @@ struct DeskSection: View {
 
     private func lead(_ item: Item) -> some View {
         Button { open(item) } label: {
-            if isCompact {
+            if isCompact || dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: Spacing.lg) {
                     DeskPicture(item: item)
                         .frame(maxWidth: .infinity)
@@ -79,26 +79,33 @@ struct DeskSection: View {
     }
 
     private func leadText(_ item: Item) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
+        // At the largest text sizes the board gets its own line, and the
+        // limits rise, because a line holds only a few words.
+        let hasLargeText = dynamicTypeSize.isAccessibilitySize
+        let timeAndBoard = hasLargeText
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.md))
+            : AnyLayout(HStackLayout(spacing: Spacing.lg))
+        return VStack(alignment: .leading, spacing: Spacing.md) {
             Text(item.title)
                 .font(.groveTitle)
                 .foregroundStyle(Color.textPrimary)
-                .lineLimit(4)
+                .lineLimit(hasLargeText ? nil : 4)
             if let about = about(item) {
                 Text(about)
                     .font(.groveBody)
                     .foregroundStyle(Color.textPrimary)
-                    .lineLimit(3)
+                    // Never without a limit: it may be the piece's whole text.
+                    .lineLimit(hasLargeText ? 10 : 3)
             }
             if let words = ReadingDesk.lastWords(on: item) {
                 Text("“\(words)”")
                     .font(.groveGhostText)
                     .foregroundStyle(Color.textSecondary)
-                    .lineLimit(2)
+                    .lineLimit(hasLargeText ? 6 : 2)
             }
             // The whole block opens the piece; the open book says that it does,
             // and the time beside it says what the book is for.
-            HStack(spacing: Spacing.lg) {
+            timeAndBoard {
                 Label(time(item) ?? "Read", systemImage: "book")
                     .labelStyle(.titleAndIcon)
                     .font(.groveBody)
@@ -113,7 +120,7 @@ struct DeskSection: View {
                     Text(board.title)
                         .font(.groveMeta)
                         .foregroundStyle(Color.textSecondary)
-                        .lineLimit(2)
+                        .lineLimit(hasLargeText ? nil : 2)
                 }
             }
             .padding(.top, Spacing.xs)
@@ -153,7 +160,7 @@ struct DeskSection: View {
             Text(item.title)
                 .font(.groveItemTitle)
                 .foregroundStyle(Color.textPrimary)
-                .lineLimit(2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let time = time(item) {
                 Text(time)
@@ -178,12 +185,12 @@ struct DeskSection: View {
                 Text(item.title)
                     .font(.groveItemTitle)
                     .foregroundStyle(Color.textPrimary)
-                    .lineLimit(2)
+                    .lineLimit(stacked ? nil : 2)
                 if let about = about(item) {
                     Text(about)
                         .font(.groveBodySecondary)
                         .foregroundStyle(Color.textSecondary)
-                        .lineLimit(stacked ? 2 : 1)
+                        .lineLimit(stacked ? 5 : 1)
                 }
                 if stacked, !details(item).isEmpty {
                     Text(details(item).joined(separator: " · "))

@@ -51,6 +51,22 @@ struct PassageCaptureTests {
         #expect(item.title == "An Article")
     }
 
+    /// A board or question shows only sorted items, so an inbox item added to
+    /// one has to leave the inbox to be seen there.
+    @Test func addingAnInboxPageToABoardShowsItThere() throws {
+        let context = try makeContext()
+        let item = insertArticle(in: context)
+        item.status = .inbox
+        let board = Board(title: "Why?")
+        context.insert(board)
+
+        let result = offlineCapture(context).captureItemDetailed(input: page.absoluteString, board: board)
+
+        #expect(result.isDuplicate)
+        #expect(item.status == .active)
+        #expect(Questions.pieces(of: board).map(\.id) == [item.id])
+    }
+
     @Test func aFeedSuggestionIsKeptOnceSomethingIsWrittenOnIt() throws {
         let context = try makeContext()
         let item = insertArticle(in: context)

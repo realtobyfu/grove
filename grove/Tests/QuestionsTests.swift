@@ -72,7 +72,11 @@ struct QuestionsTests {
         note.status = .active
         context.insert(note)
 
-        let result = Questions.withoutQuestion([free, onBoard, held, read, note])
+        let opened = makeItem("Opened issue", in: context)
+        opened.isFeedSuggestion = true
+        opened.isFeedIssueRead = true
+
+        let result = Questions.withoutQuestion([free, onBoard, held, read, note, opened])
         #expect(Set(result.map(\.title)) == ["Free", "On a board"])
     }
 

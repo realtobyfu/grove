@@ -182,6 +182,9 @@ struct ShareExtensionView: View {
         if let boardID = selectedBoardID,
            let board = boards.first(where: { $0.id == boardID }) {
             item.boards.append(board)
+            // Choosing a board sorts the item, as it does in the app. Boards
+            // and questions show only sorted items.
+            item.status = .active
         }
 
         try? modelContext.save()

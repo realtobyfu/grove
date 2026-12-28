@@ -28,7 +28,7 @@ final class ContentViewModel {
     /// its card closes.
     var captureLink: CaptureLink?
     /// The passage card holds words that are not saved yet. While it does, a
-    /// click beside the card or another capture link leaves it alone.
+    /// click beside the card, a shortcut or another link leaves it alone.
     var captureHasDraft = false
     var searchPrefill: String?
     /// A grove:// link pointed at something this library does not hold.
