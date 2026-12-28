@@ -21,7 +21,7 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `6c4282f` | iOS push entitlement key | Against Apple's documentation |
 | `bcf1537` | Covers instead of excerpts on Today, one line for where you stopped | Compiled on a Mac, 353 tests passed, iOS build succeeded. Not yet seen running |
 | `9450688` | One cover, in color as far as read; the other pieces are titles that darken as they are read; the inbox is one line | Compiled on a Mac, 348 tests passed, iOS build succeeded. Not yet seen running |
-| "Take the capture field off Today" | The field was the heaviest shape on the page. The Mac has "Add" beside the inbox line, which opens the ⌘N card; iPhone has a plus button | Syntax only |
+| `c2bd082` | The field was the heaviest shape on the page. A plus button at the top replaces it on Mac and iPhone (on the Mac since the commit after this one) | Syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 

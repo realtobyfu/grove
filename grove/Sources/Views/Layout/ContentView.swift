@@ -237,6 +237,14 @@ struct ContentView: View {
                 }
             }
             ToolbarItemGroup(placement: .primaryAction) {
+                if viewModel.openedItem == nil {
+                    Button {
+                        NotificationCenter.default.post(name: .groveCaptureBar, object: nil)
+                    } label: {
+                        Label("Add a link or note", systemImage: "plus")
+                    }
+                    .help("Add a link or note (⌘N)")
+                }
                 Button {
                     if viewModel.openedItem != nil {
                         NotificationCenter.default.post(name: .groveOpenReflectMode, object: nil)
