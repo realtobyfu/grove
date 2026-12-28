@@ -20,7 +20,7 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `440f0b2` | What the review found, fixed | Compiled on a Mac, 353 tests passed, iOS build succeeded |
 | `6c4282f` | iOS push entitlement key | Against Apple's documentation |
 | `bcf1537` | Covers instead of excerpts on Today, one line for where you stopped | Compiled on a Mac, 353 tests passed, iOS build succeeded. Not yet seen running |
-| "One picture on Today" | One cover, in color as far as read; the other pieces are titles that darken as they are read; the inbox is one line | Word splitting run on Linux, rest syntax only |
+| `9450688` | One cover, in color as far as read; the other pieces are titles that darken as they are read; the inbox is one line | Compiled on a Mac, 348 tests passed, iOS build succeeded. Not yet seen running |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 
