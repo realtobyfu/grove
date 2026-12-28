@@ -13,6 +13,7 @@ struct MobileHomeView: View {
     @State private var isInboxExpanded = false
     @State private var showCaptureSheet = false
     @State private var itemToAssign: Item?
+    @State private var finishing: Item?
     /// A desk piece pushed onto this stack, where no pane is there to open it in.
     @State private var deskItem: Item?
 
@@ -37,7 +38,7 @@ struct MobileHomeView: View {
         List {
             Section {
                 if !deskIsEmpty {
-                    DeskSection(items: allItemsByDate, onOpen: open)
+                    DeskSection(items: allItemsByDate, finishing: $finishing, onOpen: open)
                         .listRowInsets(rowInsets)
                 }
                 if !notes.isEmpty {
@@ -92,6 +93,7 @@ struct MobileHomeView: View {
         .sheet(item: $itemToAssign) { item in
             boardPickerSheet(for: item)
         }
+        .finishReadingSheet(item: $finishing, onOpenItem: open)
     }
 
     // MARK: - Inbox section

@@ -8,6 +8,9 @@ import SwiftData
 /// platform.
 struct DeskSection: View {
     let items: [Item]
+    /// The piece whose finish sheet is up. The page presents the sheet, since
+    /// this section leaves the page when the last piece on it is finished.
+    @Binding var finishing: Item?
     let onOpen: (Item) -> Void
 
     @Environment(\.modelContext) private var modelContext
@@ -29,10 +32,6 @@ struct DeskSection: View {
                 list("Not started", others.filter { $0.readingProgress <= 0 })
             }
             .frame(maxWidth: 860, alignment: .leading)
-        } else {
-            Text("What you start reading waits here.")
-                .font(.groveBody)
-                .foregroundStyle(Color.textSecondary)
         }
     }
 
@@ -72,7 +71,7 @@ struct DeskSection: View {
             }
         }
         .buttonStyle(.plain)
-        .contextMenu { DeskMenuItems(item: item) }
+        .contextMenu { DeskMenuItems(item: item, isShownOnDesk: true) { finishing = item } }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(spokenLabel(item))
@@ -132,7 +131,7 @@ struct DeskSection: View {
                         if isCompact { titleRow(item) } else { row(item) }
                     }
                         .buttonStyle(.plain)
-                        .contextMenu { DeskMenuItems(item: item) }
+                        .contextMenu { DeskMenuItems(item: item, isShownOnDesk: true) { finishing = item } }
                         .accessibilityElement(children: .ignore)
                         .accessibilityAddTraits(.isButton)
                         .accessibilityLabel(spokenLabel(item))
@@ -310,23 +309,40 @@ private struct DeskPicture: View {
     }
 }
 
-/// Put on or take off the desk, for any item's menu.
+/// Put on or take off the desk, and finish, for any item's menu.
 struct DeskMenuItems: View {
     let item: Item
+    /// For the desk's own menus: whatever stands there can be taken off.
+    var isShownOnDesk = false
+    /// Opens the finish sheet, which the view around the menu presents with
+    /// `finishReadingSheet`. Without it the menu does not offer to finish.
+    var onFinish: (() -> Void)? = nil
     @Environment(\.modelContext) private var modelContext
+
+    /// Started here and left, so the desk offers it without being asked. It
+    /// can be kept there or taken off, like a piece the user put there.
+    private var isOffered: Bool {
+        item.deskedAt == nil && (isShownOnDesk || ReadingDesk.isOffered(item))
+    }
 
     var body: some View {
         if item.deskedAt == nil {
             Button {
                 ReadingDesk.place(item, in: modelContext)
             } label: {
-                Label("Put on Desk", systemImage: "book")
+                Label(isOffered ? "Keep on Desk" : "Put on Desk", systemImage: "book")
             }
-        } else {
+        }
+        if item.deskedAt != nil || isOffered {
             Button {
                 ReadingDesk.putBack(item, in: modelContext)
             } label: {
                 Label("Take off Desk", systemImage: "book.closed")
+            }
+        }
+        if let onFinish, let title = Self.finishTitle(for: item) {
+            Button(action: onFinish) {
+                Label(title, systemImage: "checkmark")
             }
         }
         #if os(macOS)
@@ -337,5 +353,16 @@ struct DeskMenuItems: View {
             Label("Copy Grove Link", systemImage: "link")
         }
         #endif
+    }
+
+    /// True wherever it was read: here, on paper or in another app. Nil when
+    /// there is nothing to finish.
+    static func finishTitle(for item: Item) -> String? {
+        guard item.finishedAt == nil else { return nil }
+        switch item.type {
+        case .note: return nil
+        case .video, .courseLecture: return "I\u{2019}ve Watched This\u{2026}"
+        case .article, .codebase: return "I\u{2019}ve Read This\u{2026}"
+        }
     }
 }

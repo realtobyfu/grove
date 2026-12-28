@@ -226,35 +226,36 @@ struct PassageText: View {
 // MARK: - Presenting
 
 extension View {
-    /// The finish sheet. A piece opened from it opens after the sheet has
-    /// gone, so the two presentations never compete.
+    /// The finish sheet, shown while `item` is set. Attach it to the view that
+    /// holds the list, not to a row or a menu: a menu is gone by the time the
+    /// sheet opens, and finishing can take the row away under it. A piece
+    /// opened from the sheet opens after the sheet has gone, so the two
+    /// presentations never compete.
     func finishReadingSheet(
-        item: Item,
-        isPresented: Binding<Bool>,
+        item: Binding<Item?>,
         onOpenItem: ((Item) -> Void)?
     ) -> some View {
-        modifier(FinishReadingSheet(item: item, isPresented: isPresented, onOpenItem: onOpenItem))
+        modifier(FinishReadingSheet(item: item, onOpenItem: onOpenItem))
     }
 }
 
 private struct FinishReadingSheet: ViewModifier {
-    let item: Item
-    @Binding var isPresented: Bool
+    @Binding var item: Item?
     let onOpenItem: ((Item) -> Void)?
     @State private var itemToOpen: Item?
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $isPresented) {
+        content.sheet(item: $item) {
             if let itemToOpen {
                 self.itemToOpen = nil
                 onOpenItem?(itemToOpen)
             }
-        } content: {
+        } content: { finishing in
             FinishReadingView(
-                item: item,
+                item: finishing,
                 onOpenItem: onOpenItem == nil ? nil : { match in
                     itemToOpen = match
-                    isPresented = false
+                    item = nil
                 }
             )
         }

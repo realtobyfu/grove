@@ -38,7 +38,7 @@ struct ItemReaderWebViewPanel: View {
     /// Starts false so an item that opens straight into a cached Reader
     /// article never fetches the live page.
     @State private var hasMountedWebView = false
-    @State private var showFinish = false
+    @State private var finishing: Item?
     /// Live width of the navigation strip, which drives how much of it can
     /// stay on the strip rather than folding into the `…` menu.
     @State private var stripWidth: CGFloat = 0
@@ -134,7 +134,7 @@ struct ItemReaderWebViewPanel: View {
     /// Non-empty trimmed selection from either web mode, or nil.
     var body: some View {
         panel
-            .finishReadingSheet(item: vm.item, isPresented: $showFinish, onOpenItem: vm.onNavigateToItem)
+            .finishReadingSheet(item: $finishing, onOpenItem: vm.onNavigateToItem)
     }
 
     private var panel: some View {
@@ -268,7 +268,7 @@ struct ItemReaderWebViewPanel: View {
                         focusTrigger: focusTrigger
                     )
                 } else if isAtEndOfArticle {
-                    FinishReadingButton { showFinish = true }
+                    FinishReadingButton { finishing = vm.item }
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -934,7 +934,7 @@ struct ItemReaderWebViewPanel: View {
             }
 
             Section {
-                Button("Finish\u{2026}", systemImage: "checkmark") { showFinish = true }
+                DeskMenuItems(item: vm.item) { finishing = vm.item }
             }
 
             if inMenu(.reflect) || inMenu(.openInBrowser) || inMenu(.fullScreen) {

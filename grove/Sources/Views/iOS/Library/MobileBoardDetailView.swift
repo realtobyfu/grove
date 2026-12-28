@@ -31,8 +31,10 @@ struct MobileBoardDetailView: View {
     @State private var draggingItemID: UUID?
     @State private var itemToDelete: Item?
     @State private var showCapture = false
-    /// The source of a passage, pushed onto this stack in compact width.
-    @State private var passageSource: Item?
+    @State private var finishing: Item?
+    /// A piece opened from a passage or the finish sheet, pushed onto this stack
+    /// in compact width.
+    @State private var pushedItem: Item?
 
     private var isRegularSplitMode: Bool {
         horizontalSizeClass == .regular && (selectedItem != nil || openedItem != nil || readerCoordinator != nil)
@@ -102,13 +104,14 @@ struct MobileBoardDetailView: View {
     var body: some View {
         Group {
             if viewMode == .passages {
-                BoardPassagesView(board: board, onOpenItem: openFromPassages)
+                BoardPassagesView(board: board, onOpenItem: openOrPush)
             } else if isRegularSplitMode {
                 splitBoardLayout
             } else {
                 compactBoardLayout
             }
         }
+        .finishReadingSheet(item: $finishing, onOpenItem: openOrPush)
         // Paper under every layout, including the shared list/grid views
         // mounted in split mode (their lists inherit the hidden background).
         .scrollContentBackground(.hidden)
@@ -118,7 +121,7 @@ struct MobileBoardDetailView: View {
         .navigationDestination(for: MobileItemRoute.self) { route in
             MobileItemRouteDestinationView(route: route)
         }
-        .navigationDestination(item: $passageSource) { item in
+        .navigationDestination(item: $pushedItem) { item in
             MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
         }
         .toolbar {
@@ -227,7 +230,7 @@ struct MobileBoardDetailView: View {
                             compactItemCard(for: item)
                         }
                         .buttonStyle(.plain)
-                        .mobileItemContextMenu(item: item)
+                        .mobileItemContextMenu(item: item) { finishing = item }
                     }
                 }
                 .padding(.horizontal, LayoutDimensions.contentPaddingH)
@@ -347,6 +350,8 @@ struct MobileBoardDetailView: View {
             }
         }
 
+        DeskMenuItems(item: item) { finishing = item }
+
         Divider()
 
         Button {
@@ -363,11 +368,11 @@ struct MobileBoardDetailView: View {
         }
     }
 
-    private func openFromPassages(_ item: Item) {
+    private func openOrPush(_ item: Item) {
         if isRegularSplitMode || onOpenItem != nil {
             openItem(item)
         } else {
-            passageSource = item
+            pushedItem = item
         }
     }
 

@@ -1,10 +1,12 @@
 import SwiftUI
 import SwiftData
 
-/// Context menu for item cards on iOS — provides Open, Add to Board,
-/// Archive, Discuss, Share, and Delete actions with confirmation.
+/// Context menu for item cards on iOS — the desk and finish actions, Add to
+/// Board, Archive, and Delete with confirmation.
 struct MobileItemContextMenu: ViewModifier {
     let item: Item
+    /// Asks the screen to present the finish sheet: finishing moves the row.
+    let onFinish: () -> Void
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Board.sortOrder) private var boards: [Board]
 
@@ -13,7 +15,7 @@ struct MobileItemContextMenu: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contextMenu {
-                DeskMenuItems(item: item)
+                DeskMenuItems(item: item, onFinish: onFinish)
 
                 // Add to Board sub-menu
                 Menu {
@@ -86,7 +88,7 @@ struct MobileItemContextMenu: ViewModifier {
 }
 
 extension View {
-    func mobileItemContextMenu(item: Item) -> some View {
-        modifier(MobileItemContextMenu(item: item))
+    func mobileItemContextMenu(item: Item, onFinish: @escaping () -> Void) -> some View {
+        modifier(MobileItemContextMenu(item: item, onFinish: onFinish))
     }
 }

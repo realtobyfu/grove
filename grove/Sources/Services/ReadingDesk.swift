@@ -31,17 +31,28 @@ enum ReadingDesk {
     static func partRead(in items: [Item], limit: Int, now: Date = .now) -> [Item] {
         guard limit > 0 else { return [] }
         let started = items
-            .filter {
-                $0.deskedAt == nil && $0.offDeskAt == nil && $0.type != .note && isReadable($0)
-                    && $0.readingProgress >= 0.03 && $0.readingProgress < 0.97
-            }
-            .map { (item: $0, readAt: $0.lastReadAt ?? $0.updatedAt) }
+            .filter(isStarted)
+            .map { (item: $0, readAt: readAt($0)) }
             .sorted { $0.readAt > $1.readAt }
         let recent = started.filter { isRecent($0.readAt, now: now) }
         if recent.isEmpty, placed(in: items).isEmpty {
             return started.prefix(1).map { $0.item }
         }
         return recent.prefix(limit).map { $0.item }
+    }
+
+    /// Whether the desk may offer this piece by itself.
+    static func isOffered(_ item: Item, now: Date = .now) -> Bool {
+        isStarted(item) && isRecent(readAt(item), now: now)
+    }
+
+    private static func isStarted(_ item: Item) -> Bool {
+        item.deskedAt == nil && item.offDeskAt == nil && item.type != .note && isReadable(item)
+            && item.readingProgress >= 0.03 && item.readingProgress < 0.97
+    }
+
+    private static func readAt(_ item: Item) -> Date {
+        item.lastReadAt ?? item.updatedAt
     }
 
     static func isEmpty(in items: [Item]) -> Bool {

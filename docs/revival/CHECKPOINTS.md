@@ -26,6 +26,7 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `1246565` | Release builds stop at 1,000,000 cloud tokens per device a month; before, the limit was shown but never applied | Syntax only |
 | `3e67e47` | Links to pieces, boards, chats, capture and search open in the Mac window; a piece's menu copies its link | Syntax only |
 | `9f0de1e` | Today for someone who comes by once a week or only saves ideas: recent notes, part-read pieces for three weeks, no inbox badge on the iPhone tab | Syntax only |
+| `f79f98e` | Finish a piece read elsewhere from any item's menu; take an offered piece off the desk | Syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 

@@ -9,6 +9,7 @@ struct HomeView: View {
     @Query(sort: \Item.updatedAt, order: .reverse) private var allItems: [Item]
 
     @State private var isInboxExpanded = false
+    @State private var finishing: Item?
 
     /// Personal captures only — newsletter issues live in the Newsletters
     /// section and must not inflate the inbox badge.
@@ -23,7 +24,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if !deskIsEmpty {
-                    DeskSection(items: allItems, onOpen: open)
+                    DeskSection(items: allItems, finishing: $finishing, onOpen: open)
                         .padding(.bottom, 40)
                 }
                 if !notes.isEmpty {
@@ -51,6 +52,7 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.bgPrimary)
         .navigationTitle("")
+        .finishReadingSheet(item: $finishing, onOpenItem: open)
     }
 
     private func open(_ item: Item) {

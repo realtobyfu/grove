@@ -26,6 +26,9 @@ struct ItemReaderView: View {
     // Pure UI state (stays in the View)
     @State private var draggingBlock: ReflectionBlock?
     @State private var showDeleteConfirmation = false
+    /// Presented from here because writing a sentence can switch the overview
+    /// between its two layouts.
+    @State private var finishing: Item?
     @FocusState private var isNewReflectionFocused: Bool
 
     private var viewModel: ItemReaderViewModel {
@@ -136,6 +139,7 @@ struct ItemReaderView: View {
         .onChange(of: vm.blockToDelete != nil) { _, hasBlock in
             if hasBlock { showDeleteConfirmation = true }
         }
+        .finishReadingSheet(item: $finishing, onOpenItem: onNavigateToItem)
     }
 
     private func shouldShowSplitLayout(_ vm: ItemReaderViewModel) -> Bool {
@@ -215,7 +219,7 @@ struct ItemReaderView: View {
                     // instead of re-flowing it.
                     ReaderMeasureColumn {
                         VStack(alignment: .leading, spacing: 0) {
-                            ItemReaderHeaderView(vm: vm, onExport: { ItemExportAction.exportAsMarkdown(item) })
+                            ItemReaderHeaderView(vm: vm, onExport: { ItemExportAction.exportAsMarkdown(item) }, onFinish: { finishing = item })
                             coverImage(vm: vm)
                             Divider().padding(.horizontal)
                             sourceContent(vm: vm).padding()
@@ -257,7 +261,7 @@ struct ItemReaderView: View {
         GeometryReader { geo in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ItemReaderHeaderView(vm: vm, onExport: { ItemExportAction.exportAsMarkdown(item) })
+                    ItemReaderHeaderView(vm: vm, onExport: { ItemExportAction.exportAsMarkdown(item) }, onFinish: { finishing = item })
                     coverImage(vm: vm)
                     Divider().padding(.horizontal)
                     sourceContent(vm: vm).padding()

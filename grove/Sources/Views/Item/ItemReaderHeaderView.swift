@@ -5,6 +5,8 @@ struct ItemReaderHeaderView: View {
     @Bindable var vm: ItemReaderViewModel
     /// Runs the export directly — there is no interstitial sheet.
     var onExport: () -> Void
+    /// Opens the finish sheet, which the reader presents.
+    var onFinish: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -36,6 +38,23 @@ struct ItemReaderHeaderView: View {
                     }
                     .buttonStyle(.grove(.secondary, size: .compact))
                 }
+
+                Menu {
+                    DeskMenuItems(item: vm.item, onFinish: onFinish)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.groveMeta)
+                        .foregroundStyle(Color.textSecondary)
+                        #if os(iOS)
+                        .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
+                        #endif
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More")
+                .accessibilityLabel("More")
             }
 
             Text(vm.item.title)

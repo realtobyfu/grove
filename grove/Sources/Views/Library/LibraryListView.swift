@@ -14,6 +14,7 @@ struct LibraryListView: View {
     let onToggleSelection: (Item) -> Void
     let onEnterMultiSelect: (Item) -> Void
     let onDeleteRequest: (Item) -> Void
+    @State private var finishing: Item?
 
     var body: some View {
         if displayedItems.isEmpty {
@@ -31,6 +32,10 @@ struct LibraryListView: View {
                 if isMultiSelectMode && !selectedIDs.isEmpty {
                     Spacer().frame(height: 52)
                 }
+            }
+            .finishReadingSheet(item: $finishing) { item in
+                selectedItem = item
+                openedItem = item
             }
         }
     }
@@ -92,7 +97,7 @@ struct LibraryListView: View {
         } label: {
             Label("Discuss", systemImage: "bubble.left.and.bubble.right")
         }
-        DeskMenuItems(item: item)
+        DeskMenuItems(item: item) { finishing = item }
         Divider()
         Button {
             toggleArchive(for: item)
