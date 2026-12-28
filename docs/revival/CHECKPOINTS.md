@@ -2,7 +2,7 @@
 
 Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged into `main`.
 
-**State on 28 December 2026: none of this has been compiled with Xcode yet.** Every Swift file passes a syntax check on Linux. The text logic (excerpts, PDF matching) was compiled and run there. The rest needs a Mac.
+**State on 28 December 2026: at `440f0b2` the project compiles on a Mac, all 353 macOS tests pass and the iOS Simulator build succeeds.** Nobody has used the running app yet. The two commits after it (`6c4282f`, and the picture-led home) have passed only a syntax check. The table says how each step was checked when it was made.
 
 | Commit | What changed | Checked how |
 |---|---|---|
@@ -17,6 +17,9 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `89c8401` | Desk, Finish, and highlights in PDFs | Text logic run on Linux, rest syntax only |
 | `d2e4ec5` | Board page of passages, "Where I stand", "Put to use" | Syntax only |
 | `b3de4ad` | Sample library for debug builds | Syntax only |
+| `440f0b2` | What the review found, fixed | Compiled on a Mac, 353 tests passed, iOS build succeeded |
+| `6c4282f` | iOS push entitlement key | Against Apple's documentation |
+| "Lead Today with covers" | Covers instead of excerpts on Today, one line for where you stopped | Syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 
@@ -65,7 +68,7 @@ git revert d2e4ec5
 
 ## Next
 
-1. Compile, run the tests, fix what they find.
+1. Choose the oldest macOS to support. `Project.swift` sets none, so Xcode uses its newest: the tests ran only with `MACOSX_DEPLOYMENT_TARGET=27.0`. The App Store version supports 26.0.
 2. Take real screenshots with the sample library.
 3. Use it for two weeks. What to watch for is under "What would change my mind" in `COMPARISON.md`.
 4. Only then run the matching test (checkpoint 7 there), before building any margin of related passages.

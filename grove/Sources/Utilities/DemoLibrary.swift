@@ -1,6 +1,9 @@
 #if DEBUG
+import CoreGraphics
 import Foundation
+import ImageIO
 import SwiftData
+import UniformTypeIdentifiers
 
 /// Invented content for `-GroveDemoLibrary`. See `TestHost.isDemo`.
 @MainActor
@@ -24,6 +27,7 @@ enum DemoLibrary {
             board: agents, in: context
         )
         mark(loop, "The most useful habit is also the plainest.", "A check beats a better prompt.", in: context)
+        loop.thumbnail = cover(rings: true)
         ReadingDesk.place(loop, in: context)
 
         let reversible = article(
@@ -39,6 +43,9 @@ enum DemoLibrary {
             "This is the turn for me. It moves the question off the model and onto the action.", in: context
         )
 
+        reversible.thumbnail = cover(rings: false)
+
+        // No picture on this one, to show the plain cover.
         let owner = article(
             "One Owner for Every Value", host: "swiftnotes.example", minutes: 5, progress: 0.5, daysAgo: 6,
             paragraphs: [
@@ -59,6 +66,7 @@ enum DemoLibrary {
         for (title, host) in [("What a Dry Run Leaves Out", "journal.example"), ("Reading Old Code Slowly", "fieldnotes.example")] {
             let item = article(title, host: host, minutes: 7, progress: 0, daysAgo: 2, paragraphs: [title + "."], in: context)
             item.status = .inbox
+            if host == "journal.example" { item.thumbnail = cover(rings: false) }
         }
 
         BoardThinking.record(
@@ -101,6 +109,39 @@ enum DemoLibrary {
             for: item.id
         )
         return item
+    }
+
+    /// A drawn stand-in for a web page's cover image.
+    private static func cover(rings: Bool) -> Data? {
+        let width = 1200, height = 800
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.setFillColor(CGColor(red: 0.16, green: 0.2, blue: 0.19, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setStrokeColor(CGColor(red: 0.86, green: 0.87, blue: 0.82, alpha: 1))
+        context.setLineWidth(10)
+        for step in 1...14 {
+            let offset = CGFloat(step) * 48
+            if rings {
+                context.strokeEllipse(in: CGRect(x: 760 - offset, y: 330 - offset, width: offset * 2, height: offset * 2))
+            } else {
+                context.move(to: CGPoint(x: 0, y: offset))
+                context.addCurve(
+                    to: CGPoint(x: CGFloat(width), y: offset + 60),
+                    control1: CGPoint(x: 400, y: offset + 320),
+                    control2: CGPoint(x: 760, y: offset - 260)
+                )
+                context.strokePath()
+            }
+        }
+        let data = NSMutableData()
+        guard let image = context.makeImage(),
+              let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     private static func mark(_ item: Item, _ quote: String, _ words: String, in context: ModelContext) {
