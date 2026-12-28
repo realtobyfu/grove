@@ -29,6 +29,7 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `f79f98e` | Finish a piece read elsewhere from any item's menu; take an offered piece off the desk | Syntax only |
 | `7936230` | Save a page and a selected passage from a browser with a bookmark; the share sheet keeps link, text, note and board | Link and bookmark tests on Linux; the rest syntax only |
 | "Add the Questions page" | A page with a row of pictures for each question, the passages under their pictures when one is opened, and Nearby: unread pieces that seem to share a question | Grouping run on Linux; the rest syntax only |
+| "Add an iOS widget to keep reading" | The desk's first piece on the Home Screen and the Lock Screen. Off by default, see "Widget" | File format run on Linux, project description compiled against Tuist's own source; the rest syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 
@@ -49,6 +50,22 @@ They have failed since July, in two ways. Only Xcode Cloud's short messages were
 | November | "Exporting for App Store Distribution failed" | The learning widget was new, and its identifier may not have been registered | The widget was removed with the flashcards |
 
 If the export still fails, look at App Groups for `dev.tuist.grove` and `dev.tuist.grove.share-extension` first. The Mac app does not use an app group, so its working builds say nothing about that.
+
+## Widget
+
+It shows the piece that stands first on the desk: small and medium on the Home Screen, rectangular on the Lock Screen. A tap opens the piece. It is left out of the project unless asked for, because an unregistered identifier probably broke the November exports.
+
+1. In the Apple Developer account, register the identifier `dev.tuist.grove.reading-widget`, turn on App Groups for it and choose `group.dev.tuist.grove`.
+2. Run `TUIST_GROVE_WIDGET=1 tuist generate --no-open`, then build `grove-ios`.
+3. For Xcode Cloud, add `TUIST_GROVE_WIDGET` with the value `1` to the workflow's environment variables. Do this last.
+
+To turn it off, generate without the variable. The widget's version and build number must match the iOS app's.
+
+The app writes one small file, `reading-widget.json`, into the App Group container: title, one line, minutes, progress and a small picture. It does so when the first piece changes while Today is loaded, and when the app goes to the background. A build without the widget, a demo run and a test run write nothing. An empty desk removes the file.
+
+The title, the line and the picture are marked private. iOS covers them on a locked phone only if Lock Screen widgets are turned off under "Allow Access When Locked" in the Face ID & Passcode settings.
+
+A piece finished on another device stays on the widget until Grove is next opened here.
 
 ## Your library
 

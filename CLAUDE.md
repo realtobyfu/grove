@@ -21,6 +21,7 @@
 - Questions (`QuestionsView`, `Questions`): a question is a board whose name ends in "?"; nothing is stored for it. It has its own page and is left out of the sidebar's board list and its ⌘1–9 numbers. Under the rows, "Nearby": one group of unread pieces that seem related (`NearbyGroup`, on the device); writing the question they share makes it a board. Use plain names; never "currents", "carrying" or "resting".
 - No subscription and no paywall. AI is optional: chat, tags, one-line summaries, board suggestions. Never write AI text where the user's words go.
 - Nothing may change many items at launch. Lists such as the desk are filters that write nothing.
+- iOS widget (`grove/Widget`): off by default; generate with `TUIST_GROVE_WIDGET=1 tuist generate --no-open`. Before any export, register `dev.tuist.grove.reading-widget` with its App Group in the Apple Developer account. It shows the desk's first piece from a small file the app writes (`ReadingWidget`, `ReadingSnapshot`) and never opens the library. `grove/Sources/WidgetShared` is compiled into both: Foundation only. No counts, streaks, reminders or settings in it.
 - iPhone: four native tabs (Today/Library/Following/Chat). Settings opens from the toolbar; boards and Questions stay inside Library.
 - iPad: NavigationSplitView (3-column). Falls back to TabView in compact width.
 - Use `@Environment(\.horizontalSizeClass)` over `#if os(iOS)` for layout
