@@ -17,6 +17,9 @@
 - SwiftUI + MVVM. @Observable ViewModels (NOT ObservableObject)
 - Views own UI state (@State). ViewModels own business state.
 - Services behind protocol interfaces
+- Core loop: desk (`ReadingDesk`, `DeskSection`) → read → mark → finish with one sentence (`FinishReadingView`) → board passages (`BoardThinking`, `BoardPassagesView`). See `docs/revival/`.
+- No subscription and no paywall. AI is optional: chat, tags, one-line summaries, board suggestions. Never write AI text where the user's words go.
+- Nothing may change many items at launch. Lists such as the desk are filters that write nothing.
 - iPhone: four native tabs (Today/Library/Following/Chat). Settings opens from the toolbar; boards stay inside Library.
 - iPad: NavigationSplitView (3-column). Falls back to TabView in compact width.
 - Use `@Environment(\.horizontalSizeClass)` over `#if os(iOS)` for layout
@@ -40,6 +43,10 @@
 - iPad popovers for pickers/inspectors, iPhone uses sheets with detents
 - Swipe actions on List rows for inbox triage (right=queue, left=archive)
 - Deep links: grove://item/{uuid}, grove://board/{uuid}, grove://chat/{uuid}
+
+## Trying a build safely
+- Debug builds accept the launch argument `-GroveDemoLibrary`: an in-memory sample library, no sync, caches in a temporary folder (`TestHost`, `DemoLibrary`).
+- `docs/revival/tools/render-reader.sh` renders the reader page without Xcode.
 
 ## Gotchas
 <!-- Ralph updates this section as it learns -->

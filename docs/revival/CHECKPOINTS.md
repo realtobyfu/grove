@@ -1,0 +1,59 @@
+# Checkpoints
+
+Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged into `main`.
+
+**State on 28 December 2026: none of this has been compiled with Xcode yet.** Every Swift file passes a syntax check on Linux. The text logic (excerpts, PDF matching) was compiled and run there. The rest needs a Mac.
+
+| Commit | What changed | Checked how |
+|---|---|---|
+| `d00f46e` | Flashcards removed | Syntax only |
+| `e7acd1d` | Discussion Suggestions removed from board pages | Syntax only |
+| `e0077ef` | Two design paths: specs, prototypes, 38 shots | Prototypes run in Chromium |
+| `b2391bc` | Subscription and paywall removed, sync included for everyone | Syntax only |
+| `8bf1763` | Reader page: larger text, about 70 characters a line | Real page rendered in Chromium, before and after |
+| `ba69261` | Comparison of the two paths | Independent reader, see `COMPARISON.md` |
+| `8d05795` | Conversation starters, tension detection and AI overviews removed | Syntax only |
+| `dcaa6fe` | Mac: an article opens on its text | Syntax only |
+| `89c8401` | Desk, Finish, and highlights in PDFs | Text logic run on Linux, rest syntax only |
+| `d2e4ec5` | Board page of passages, "Where I stand", "Put to use" | Syntax only |
+| `b3de4ad` | Sample library for debug builds | Syntax only |
+
+Fixes found later by review follow these commits in `git log`.
+
+## Pictures
+
+- The reader page, truly rendered: `shots/reader-before-*.png` and `shots/reader-after-*.png`.
+- The two paths, drawn as prototypes: `paths/a-reading-desk/shots/` and `paths/b-currents/shots/`.
+- The app itself: not yet. It needs a Mac. Build in Debug, launch with `-GroveDemoLibrary`, and photograph the sample library.
+
+## Your library
+
+- The stored schema is unchanged: no new model, no new or removed property.
+- New state uses text keys in `Item.metadata`: `deskedAt`, `finishedAt`, `sentenceBlockID`, `boardThinkingFor`.
+- Your sentences and positions are ordinary reflections. An older version of the app shows them.
+- Nothing changes items at launch. Existing overviews, summaries and connections stay.
+- PDF marks are drawn in memory. The PDF file is never written.
+- Before the first run on a real library, copy the store: quit Grove, then copy its data folder.
+
+## Going back
+
+To look at one checkpoint without changing anything:
+
+```bash
+git switch --detach 8bf1763
+```
+
+To take back one feature and keep the rest:
+
+```bash
+git revert d2e4ec5
+```
+
+`d2e4ec5` (boards) can be reverted alone. Revert it before `89c8401`, which it builds on.
+
+## Next
+
+1. Compile, run the tests, fix what they find.
+2. Take real screenshots with the sample library.
+3. Use it for two weeks. What to watch for is under "What would change my mind" in `COMPARISON.md`.
+4. Only then run the matching test (checkpoint 7 there), before building any margin of related passages.
