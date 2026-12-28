@@ -47,8 +47,13 @@ final class CaptureService: CaptureServiceProtocol {
             if let existing = existingItem(matchingURL: trimmed) {
                 // Honor an explicit board target even on a duplicate, so
                 // "save to Research" isn't a silent no-op for an existing item.
-                if let board, !existing.boards.contains(where: { $0.id == board.id }) {
-                    existing.boards.append(board)
+                // Boards show only sorted items, so filing one also sorts it.
+                if let board {
+                    if !existing.boards.contains(where: { $0.id == board.id }) {
+                        existing.boards.append(board)
+                    }
+                    existing.promoteFromFeedSuggestionIfNeeded()
+                    existing.status = .active
                     try? modelContext.save()
                     FeedPictures.want([existing], in: modelContext)
                 }

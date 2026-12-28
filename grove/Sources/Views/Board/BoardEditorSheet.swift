@@ -9,6 +9,7 @@ struct BoardEditorSheet: View {
     @State private var selectedColorHex: String?
 
     private let isEditing: Bool
+    private let heading: String
     /// The colour the board had when the sheet opened, so a colour from
     /// outside the palette stays on offer while other swatches are tried.
     private let originalColorHex: String?
@@ -23,6 +24,7 @@ struct BoardEditorSheet: View {
     ) {
         if let board {
             self.isEditing = true
+            self.heading = board.isQuestion ? "Edit Question" : "Edit Board"
             _title = State(initialValue: board.title)
             _selectedIcon = State(initialValue: board.icon ?? Self.defaultIcon)
             let colorHex = BoardColor.normalized(board.color)
@@ -30,6 +32,7 @@ struct BoardEditorSheet: View {
             _selectedColorHex = State(initialValue: colorHex)
         } else {
             self.isEditing = false
+            self.heading = "New Board"
             _title = State(initialValue: "")
             _selectedIcon = State(initialValue: Self.defaultIcon)
             self.originalColorHex = nil
@@ -83,7 +86,7 @@ struct BoardEditorSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.bgPrimary)
-            .navigationTitle(isEditing ? "Edit Board" : "New Board")
+            .navigationTitle(heading)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -103,7 +106,7 @@ struct BoardEditorSheet: View {
     #if os(macOS)
     private var header: some View {
         HStack {
-            Text(isEditing ? "Edit Board" : "New Board")
+            Text(heading)
                 .font(.groveItemTitle)
                 .foregroundStyle(Color.textPrimary)
             Spacer()

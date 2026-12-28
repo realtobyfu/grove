@@ -10,16 +10,28 @@ struct QuestionsView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \Board.sortOrder) private var boards: [Board]
     @Query private var allItems: [Item]
 
     @State private var isAdding = false
     @State private var nearbyIDs: [UUID] = []
+    /// A question is being written for the group on screen, so it stays.
+    @State private var isNamingNearby = false
+    /// Counts the groups called not related, to look for the next one.
+    @State private var turnedDown = 0
     @State private var boardToEdit: Board?
     @State private var boardToDelete: Board?
     @State private var boardToExport: Board?
 
-    private var isCompact: Bool { horizontalSizeClass == .compact }
+    /// What the search for a group depends on.
+    private struct NearbySearch: Equatable {
+        let ids: [UUID]
+        let turnedDown: Int
+    }
+
+    private var hasLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var isStacked: Bool { horizontalSizeClass == .compact || hasLargeText }
 
     var body: some View {
         let questions = boards.filter(\.isQuestion)
@@ -37,13 +49,16 @@ struct QuestionsView: View {
                         Text("Write it as a question. What you read about it gathers here.")
                             .font(.groveBody)
                             .foregroundStyle(Color.textSecondary)
-                        field(prompt: "Your question", button: "Add", onSave: add)
+                        QuestionField(prompt: "Your question", button: "Add", onSave: add)
                             .padding(.top, Spacing.sm)
                     }
                 } else {
                     ForEach(questions) { row($0) }
                     if isAdding {
-                        field(prompt: "Your question", button: "Add", onCancel: { isAdding = false }, onSave: add)
+                        QuestionField(
+                            prompt: "Your question", button: "Add", startsFocused: true,
+                            onCancel: { isAdding = false }, onSave: add
+                        )
                     } else {
                         Button("Add a question") { isAdding = true }
                             .buttonStyle(.grove(.secondary, size: .compact))
@@ -65,8 +80,10 @@ struct QuestionsView: View {
         .background(Color.bgPrimary)
         .navigationTitle("Questions")
         .exportsDraft(of: $boardToExport)
-        .task(id: waiting.map(\.id)) {
-            nearbyIDs = await Questions.nearby(among: allItems)
+        .task(id: NearbySearch(ids: waiting.map(\.id), turnedDown: turnedDown)) {
+            let found = await Questions.nearby(among: allItems)
+            guard !Task.isCancelled, !isNamingNearby else { return }
+            nearbyIDs = found
         }
         .sheet(item: $boardToEdit) { board in
             BoardEditorSheet(board: board) { title, icon, color in
@@ -87,7 +104,7 @@ struct QuestionsView: View {
             }
         } message: {
             if let board = boardToDelete {
-                Text("Are you sure you want to delete \"\(board.title)\"? The pieces on it stay in your library.")
+                Text("Are you sure you want to delete \"\(board.title)\"? The pieces on it and what you wrote stay in your library.")
             }
         }
     }
@@ -105,10 +122,10 @@ struct QuestionsView: View {
 
         return Button { onOpenQuestion(board) } label: {
             Group {
-                if isCompact {
+                if isStacked {
                     VStack(alignment: .leading, spacing: Spacing.md) {
                         words(board, answer)
-                        strip(pieces, shown: 4, height: 84)
+                        strip(pieces, shown: hasLargeText ? 3 : 4, height: 84)
                     }
                 } else {
                     HStack(alignment: .center, spacing: Spacing.xxxl) {
@@ -127,8 +144,6 @@ struct QuestionsView: View {
             Divider()
             Button("Delete Question", role: .destructive) { boardToDelete = board }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(spokenLabel(board, answer, pieces))
         .accessibilityHint("Opens the question")
     }
@@ -138,12 +153,12 @@ struct QuestionsView: View {
             Text(board.title)
                 .font(.groveItemTitle)
                 .foregroundStyle(Color.textPrimary)
-                .lineLimit(3)
+                .lineLimit(hasLargeText ? nil : 3)
             if let answer {
                 Text(answer)
                     .font(.groveBodySecondary)
                     .foregroundStyle(Color.textSecondary)
-                    .lineLimit(3)
+                    .lineLimit(hasLargeText ? 8 : 3)
             }
         }
         .multilineTextAlignment(.leading)
@@ -196,24 +211,25 @@ struct QuestionsView: View {
             }
             PieceGrid(items: items, onOpenItem: onOpenItem)
                 .task(id: items.map(\.id)) { FeedPictures.want(items, in: modelContext) }
-            field(prompt: "What question do they share?", button: "Keep", cancel: "Not related", onCancel: {
-                Questions.dismiss(items.map(\.id))
-                nearbyIDs = []
-                Task { nearbyIDs = await Questions.nearby(among: allItems) }
-            }, onSave: { text in
-                guard Questions.add(text, with: items, in: modelContext) != nil else { return }
-                nearbyIDs = []
-            })
-            // A new group is a new sentence to write.
-            .id(items.map(\.id))
+            QuestionField(
+                prompt: "What question do they share?", button: "Keep", cancel: "Not related",
+                group: nearbyIDs, onDraft: { isNamingNearby = $0 },
+                onCancel: {
+                    Questions.dismiss(items.map(\.id))
+                    isNamingNearby = false
+                    nearbyIDs = []
+                    turnedDown += 1
+                },
+                onSave: { text in
+                    guard Questions.add(text, with: items, in: modelContext) != nil else { return }
+                    isNamingNearby = false
+                    nearbyIDs = []
+                }
+            )
+            // A new group is a new sentence to write. A piece leaving this one,
+            // because it was read or filed elsewhere, does not make it new.
+            .id(nearbyIDs)
         }
-    }
-
-    private func field(
-        prompt: String, button: String, cancel: String = "Cancel",
-        onCancel: (() -> Void)? = nil, onSave: @escaping (String) -> Void
-    ) -> some View {
-        QuestionField(prompt: prompt, button: button, cancel: cancel, onCancel: onCancel, onSave: onSave)
     }
 }
 
@@ -221,11 +237,22 @@ struct QuestionsView: View {
 private struct QuestionField: View {
     let prompt: String
     let button: String
-    let cancel: String
-    let onCancel: (() -> Void)?
+    var cancel = "Cancel"
+    /// For a field that opened because the user asked for it.
+    var startsFocused = false
+    /// The pieces the question is for. Opening one of them on the Mac or the
+    /// iPad takes this page away, so the words are kept until it is back.
+    var group: [UUID] = []
+    /// Told whether there are unsaved words here.
+    var onDraft: ((Bool) -> Void)? = nil
+    var onCancel: (() -> Void)? = nil
     let onSave: (String) -> Void
 
     @State private var text = ""
+    @FocusState private var isFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private static var unsaved: [[UUID]: String] = [:]
 
     private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -233,19 +260,34 @@ private struct QuestionField: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Spacing.sm) {
                 input.frame(minWidth: 280, idealWidth: 280, maxWidth: 440)
-                buttons
+                HStack(spacing: Spacing.sm) { buttons }.fixedSize()
             }
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 input
-                buttons
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Spacing.sm) { buttons }
+                    VStack(alignment: .leading, spacing: Spacing.sm) { buttons }
+                }
             }
+        }
+        .onAppear {
+            if text.isEmpty, let kept = Self.unsaved.removeValue(forKey: group) { text = kept }
+            if !isEmpty { onDraft?(true) }
+            if startsFocused { isFocused = true }
+        }
+        .onChange(of: isEmpty) { onDraft?(!isEmpty) }
+        .onDisappear {
+            if !group.isEmpty, !isEmpty { Self.unsaved[group] = text }
+            onDraft?(false)
         }
     }
 
     private var input: some View {
-        TextField(prompt, text: $text)
+        // At the largest text sizes one line would cut the prompt off.
+        TextField(prompt, text: $text, axis: dynamicTypeSize.isAccessibilitySize ? .vertical : .horizontal)
             .textFieldStyle(.plain)
             .font(.groveBody)
+            .focused($isFocused)
             .padding(.horizontal, Spacing.md)
             .padding(.vertical, Spacing.sm)
             #if os(iOS)
@@ -257,17 +299,15 @@ private struct QuestionField: View {
             .onSubmit(save)
     }
 
+    @ViewBuilder
     private var buttons: some View {
-        HStack(spacing: Spacing.sm) {
-            Button(button, action: save)
-                .buttonStyle(.grove(.primary))
-                .disabled(isEmpty)
-            if let onCancel {
-                Button(cancel, action: onCancel)
-                    .buttonStyle(.grove(.secondary))
-            }
+        Button(button, action: save)
+            .buttonStyle(.grove(.primary))
+            .disabled(isEmpty)
+        if let onCancel {
+            Button(cancel, action: onCancel)
+                .buttonStyle(.grove(.secondary))
         }
-        .fixedSize()
     }
 
     private func save() {
@@ -282,9 +322,17 @@ struct PieceGrid: View {
     let items: [Item]
     let onOpenItem: (Item) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
+        // One column on iPhone at the largest text sizes, where half the
+        // screen holds a word or two on a line.
+        let hasLargeText = dynamicTypeSize.isAccessibilitySize
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 140, maximum: 220), spacing: Spacing.lg, alignment: .top)],
+            columns: [GridItem(
+                .adaptive(minimum: hasLargeText ? 280 : 140, maximum: hasLargeText ? 380 : 220),
+                spacing: Spacing.lg, alignment: .top
+            )],
             alignment: .leading, spacing: Spacing.xl
         ) {
             ForEach(items) { item in
@@ -296,7 +344,7 @@ struct PieceGrid: View {
                         Text(item.title)
                             .font(.groveListTitle)
                             .foregroundStyle(Color.textPrimary)
-                            .lineLimit(3)
+                            .lineLimit(hasLargeText ? nil : 3)
                         if let detail = detail(item) {
                             Text(detail)
                                 .font(.groveMeta)
@@ -326,6 +374,7 @@ struct QuestionPieces: View {
     let board: Board
     let onOpenItem: (Item) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Pieces showing all their marks and not only the newest.
     @State private var expanded: Set<UUID> = []
 
@@ -377,6 +426,11 @@ struct QuestionPieces: View {
         let isExpanded = expanded.contains(item.id)
         let hasPicture = item.thumbnail != nil
         let shown = isExpanded ? marked.passages : Array(marked.passages.prefix(1))
+        // Without a picture the passage is the button, so it has to be spoken.
+        let spoken = hasPicture ? "Open \(item.title)" : "\(largeWords(marked.passages[0])), from \(item.title)"
+        let footer = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.md))
 
         return VStack(alignment: .leading, spacing: Spacing.md) {
             Button { onOpenItem(item) } label: {
@@ -387,14 +441,14 @@ struct QuestionPieces: View {
                         .font(.groveItemTitle)
                         .foregroundStyle(Color.textPrimary)
                         .multilineTextAlignment(.leading)
-                        .lineLimit(7)
                         .padding(Spacing.xl)
                         .frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
                         .background(Color.bgCard, in: RoundedRectangle(cornerRadius: Radius.control))
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open \(item.title)")
+            .accessibilityLabel(spoken)
+            .accessibilityHint("Opens the piece")
 
             ForEach(shown) { block in
                 if hasPicture || block.id != marked.passages[0].id {
@@ -408,7 +462,7 @@ struct QuestionPieces: View {
                 }
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.md) {
+            footer {
                 Button { onOpenItem(item) } label: {
                     Text(item.title)
                         .multilineTextAlignment(.leading)
@@ -417,13 +471,16 @@ struct QuestionPieces: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the piece")
                 if marked.passages.count > 1 {
-                    Button(isExpanded ? "Show less" : "\(marked.passages.count - 1) more") {
+                    Button {
                         if isExpanded { expanded.remove(item.id) } else { expanded.insert(item.id) }
+                    } label: {
+                        // Inside the button, so its whole height answers a touch.
+                        Text(isExpanded ? "Show less" : "\(marked.passages.count - 1) more")
+                            .underline()
+                            .fixedSize()
+                            .touchHeight()
                     }
                     .buttonStyle(.plain)
-                    .underline()
-                    .fixedSize()
-                    .touchHeight()
                     .accessibilityLabel(isExpanded ? "Show fewer marks" : "Show \(marked.passages.count - 1) more marks")
                 }
             }

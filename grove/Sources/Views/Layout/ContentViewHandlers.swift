@@ -43,6 +43,7 @@ struct ContentViewNotificationHandlers: ViewModifier {
                 viewModel.openWritePanel(prompt: notification.object as? String)
             }
             .onReceive(NotificationCenter.default.publisher(for: .groveToggleSearch)) { _ in
+                guard !viewModel.captureHasDraft else { return }
                 if viewModel.isArticleWebViewActive {
                     NotificationCenter.default.post(name: .groveFindInArticle, object: nil)
                 } else {
@@ -56,6 +57,7 @@ struct ContentViewNotificationHandlers: ViewModifier {
                 viewModel.toggleInspector()
             }
             .onReceive(NotificationCenter.default.publisher(for: .groveCaptureBar)) { _ in
+                guard !viewModel.captureHasDraft else { return }
                 withAnimation(.easeOut(duration: 0.2)) {
                     if !viewModel.showCaptureOverlay { viewModel.showSearch = false }
                     viewModel.showCaptureOverlay.toggle()
@@ -162,6 +164,8 @@ struct ContentViewNotificationHandlers: ViewModifier {
     /// Follow a grove:// link. It only opens things: a capture link fills in
     /// the card and leaves saving to the user.
     private func openLink(_ url: URL) {
+        // Any of these would close the card, and the words on it would be lost.
+        guard !viewModel.captureHasDraft else { return }
         let router = DeepLinkRouter()
         guard router.handle(url), let intent = router.consumeRouteIntent() else { return }
 
@@ -189,7 +193,6 @@ struct ContentViewNotificationHandlers: ViewModifier {
             withAnimation(RightRailMetrics.widthChange) { viewModel.showChatPanel = true }
 
         case .capture(let link):
-            guard !viewModel.captureHasDraft else { return }
             viewModel.showSearch = false
             viewModel.captureLink = link
             viewModel.showCaptureOverlay = true

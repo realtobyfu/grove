@@ -319,6 +319,8 @@ struct ContentView: View {
                     },
                     onSelectTag: { _ in }
                 )
+                // A second search link while this is open searches again.
+                .id(viewModel.searchPrefill)
                 .padding(.top, Spacing.md)
                 Spacer()
             }

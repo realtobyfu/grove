@@ -14,6 +14,11 @@ struct BoardPassagesView: View {
     @State private var showsEarlier = false
     @FocusState private var isWriting: Bool
 
+    /// Words not saved yet, kept while the app runs. Opening a piece on the
+    /// Mac or the iPad takes this page away, and going back to look at one is
+    /// part of writing.
+    private static var unsaved: [UUID: (kind: BoardThinking.Kind, text: String)] = [:]
+
     var body: some View {
         let positions = BoardThinking.entries(.position, for: board)
         let uses = BoardThinking.entries(.use, for: board)
@@ -54,11 +59,26 @@ struct BoardPassagesView: View {
             .frame(maxWidth: .infinity, alignment: board.isQuestion ? .leading : .center)
         }
         .background(Color.bgPrimary)
-        .onChange(of: board.id) {
+        .onAppear { restoreDraft(for: board.id) }
+        .onDisappear { keepDraft(for: board.id) }
+        .onChange(of: board.id) { old, new in
+            keepDraft(for: old)
             draft = ""
             draftKind = nil
             showsEarlier = false
+            restoreDraft(for: new)
         }
+    }
+
+    private func keepDraft(for boardID: UUID) {
+        guard let draftKind, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        Self.unsaved[boardID] = (kind: draftKind, text: draft)
+    }
+
+    private func restoreDraft(for boardID: UUID) {
+        guard let kept = Self.unsaved.removeValue(forKey: boardID), draftKind == nil else { return }
+        draft = kept.text
+        draftKind = kept.kind
     }
 
     // MARK: - What the user thinks so far
