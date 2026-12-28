@@ -368,6 +368,7 @@ struct InboxTriageView: View {
         }
 
         try? modelContext.save()
+        FeedPictures.want([item], in: modelContext)
 
         adjustFocusAfterRemoval()
     }

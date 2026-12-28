@@ -19,6 +19,7 @@ final class ItemViewModel {
         item.status = .active
         item.updatedAt = .now
         try? modelContext.save()
+        FeedPictures.want([item], in: modelContext)
     }
 
     // MARK: - Board Suggestions
@@ -86,6 +87,7 @@ final class ItemViewModel {
             item.updatedAt = .now
         }
         try? modelContext.save()
+        if board != nil { FeedPictures.want(items, in: modelContext) }
     }
 
     /// The single UI-facing deletion path for `Item`. Views must never call
@@ -136,6 +138,7 @@ final class ItemViewModel {
         source.updatedAt = .now
         target.updatedAt = .now
         try? modelContext.save()
+        FeedPictures.want([source, target], in: modelContext)
         return connection
     }
 

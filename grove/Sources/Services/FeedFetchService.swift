@@ -125,6 +125,8 @@ final class FeedFetchService {
             item.isFeedSuggestion = true
             item.feedSourceID = source.id.uuidString
             item.publishedAt = article.publishedAt
+            // Only the address. `FeedPictures` loads it if the piece is kept.
+            item.thumbnailURL = FeedPictures.address(article.imageURL, of: article.url)
 
             context.insert(item)
             existingURLs.insert(CaptureService.normalizedURLString(article.url))

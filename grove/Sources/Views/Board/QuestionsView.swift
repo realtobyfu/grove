@@ -195,6 +195,7 @@ struct QuestionsView: View {
                     .foregroundStyle(Color.textSecondary)
             }
             PieceGrid(items: items, onOpenItem: onOpenItem)
+                .task(id: items.map(\.id)) { FeedPictures.want(items, in: modelContext) }
             field(prompt: "What question do they share?", button: "Keep", cancel: "Not related", onCancel: {
                 Questions.dismiss(items.map(\.id))
                 nearbyIDs = []

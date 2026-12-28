@@ -168,9 +168,12 @@ enum ReadingCapture {
     static func promoteAfterWriting(_ host: Item, in context: ModelContext) {
         let wasSuggestion = host.isFeedSuggestion
         host.promoteFromFeedSuggestionIfNeeded()
-        guard wasSuggestion,
-              (host.content ?? "").isEmpty,
-              let urlString = host.sourceURL else { return }
+        guard wasSuggestion else { return }
+        let pictures = FeedPictures.requests(for: [host])
+        guard (host.content ?? "").isEmpty, let urlString = host.sourceURL else {
+            FeedPictures.want(pictures, in: context)
+            return
+        }
         let hostID = host.id
         Task {
             await ItemMetadataEnricher().enrichPromotedIssue(
@@ -178,6 +181,8 @@ enum ReadingCapture {
                 urlString: urlString,
                 context: context
             )
+            // The page's own picture comes first; the feed's fills in.
+            FeedPictures.want(pictures, in: context)
         }
     }
 }

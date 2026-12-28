@@ -18,6 +18,8 @@
 - Views own UI state (@State). ViewModels own business state.
 - Services behind protocol interfaces
 - Core loop: desk (`ReadingDesk`, `DeskSection`) → read → mark → finish with one sentence (`FinishReadingView`) → board passages (`BoardThinking`, `BoardPassagesView`). See `docs/revival/`.
+- After a finish, each unread piece shows the passage in it closest to what was finished (`NearbyReading`, `NearbyPassage`): verbatim, from text already on the device. Never fetch pages for it and never show AI text there.
+- Stored pictures sync, so a new feed piece keeps only its picture's address. `FeedPictures.want` stores the picture when the user keeps the piece, puts it on the desk or a board, or when Nearby shows it.
 - Questions (`QuestionsView`, `Questions`): a question is a board whose name ends in "?"; nothing is stored for it. It has its own page and is left out of the sidebar's board list and its ⌘1–9 numbers. Under the rows, "Nearby": one group of unread pieces that seem related (`NearbyGroup`, on the device); writing the question they share makes it a board. Use plain names; never "currents", "carrying" or "resting".
 - "Export as Draft…" (`BoardDraft`, `BoardExportService.draft`): a board or question as Markdown to go on writing in. Only the user's words, quoted passages and web links; never AI text, internal IDs or file paths. It writes nothing to the library.
 - Your notes (`MarginNotes`, `MarginNotesFinder`, `ReaderMarginNotes`): at most three of the user's own earlier notes beside the paragraphs they are close to, in the reader page. Verbatim, never AI text (`Item.chatTextIDs`), and always in shadow roots, so highlights and find never see them.

@@ -122,6 +122,31 @@ actor EmbeddingIndexService {
         }
     }
 
+    /// The passage of a stored piece closest to `query`, in the piece's own
+    /// words. Reads only what is on this device: the saved article, or
+    /// `fallbackText` when there is none. Nil when neither holds a passage or
+    /// the two are in different languages.
+    func closestPassage(to query: String, in itemID: UUID, fallbackText: String?) -> String? {
+        let passages: [String]
+        if let article = ArticleReaderService.shared.cachedArticle(for: itemID) {
+            passages = NearbyPassage.passages(inHTML: article.contentHTML)
+        } else if let fallbackText {
+            passages = NearbyPassage.passages(inText: fallbackText)
+        } else {
+            return nil
+        }
+        // The language is read once from several passages, because one short
+        // passage is easily taken for another language.
+        let language = Self.detectLanguage(passages.prefix(5).joined(separator: " "))
+        guard !passages.isEmpty,
+              language == Self.detectLanguage(query),
+              let embedding = embedding(for: language),
+              let target = embedding.vector(for: Self.embeddableText(query)) else { return nil }
+        return NearbyPassage.closest(in: passages) { passage in
+            embedding.vector(for: passage).map { Self.cosineSimilarity(target, $0) }
+        }
+    }
+
     func vector(for id: UUID) -> [Double]? {
         loadIfNeeded()
         return entries[id]?.vector
