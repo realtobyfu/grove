@@ -5,7 +5,7 @@ enum RouteIntent: Equatable {
     case item(UUID)
     case board(UUID)
     case chat(UUID)
-    case capture(prefillURL: String?)
+    case capture(CaptureLink)
     case search(query: String?)
 }
 
@@ -16,7 +16,9 @@ enum RouteIntent: Equatable {
 ///   - grove://item/{uuid}       → navigate to item reader
 ///   - grove://board/{uuid}      → navigate to board in Library
 ///   - grove://chat/{uuid}       → navigate to conversation in Chat
-///   - grove://capture?url={enc} → trigger capture sheet with pre-filled URL
+///   - grove://capture?url={enc}&text={enc} → open the capture card, filled in
+///     with the page and a passage selected on it. Both are optional, and
+///     nothing is saved until the person confirms. See `CaptureLink`.
 ///   - grove://search?q={query}  → open search with query
 @Observable
 final class DeepLinkRouter {
@@ -41,8 +43,8 @@ final class DeepLinkRouter {
     /// UUID of a conversation to navigate to.
     var pendingConversationID: UUID?
 
-    /// URL to pre-fill in the capture sheet.
-    var pendingCaptureURL: String?
+    /// Page and passage to fill in on the capture card.
+    var pendingCapture: CaptureLink?
 
     /// Query to pre-fill in search.
     var pendingSearchQuery: String?
@@ -86,10 +88,10 @@ final class DeepLinkRouter {
             return true
 
         case "capture":
-            let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            pendingCaptureURL = components?.queryItems?.first(where: { $0.name == "url" })?.value
+            let link = CaptureLink(link: url)
+            pendingCapture = link
             selectedTab = .home
-            routeIntent = .capture(prefillURL: pendingCaptureURL)
+            routeIntent = .capture(link)
             routeVersion += 1
             return true
 
@@ -123,6 +125,6 @@ final class DeepLinkRouter {
     func clearPendingItem() { pendingItemID = nil }
     func clearPendingBoard() { pendingBoardID = nil }
     func clearPendingConversation() { pendingConversationID = nil }
-    func clearPendingCapture() { pendingCaptureURL = nil }
+    func clearPendingCapture() { pendingCapture = nil }
     func clearPendingSearch() { pendingSearchQuery = nil }
 }

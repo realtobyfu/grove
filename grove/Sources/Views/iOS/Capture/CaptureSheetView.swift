@@ -8,65 +8,50 @@ struct CaptureSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Board.sortOrder) private var boards: [Board]
 
-    /// Pre-filled URL from Share Extension or deep link (grove://capture?url=)
-    var prefillURL: String?
+    /// What a grove://capture link brought: a page, a passage on it, or text.
+    var link: CaptureLink?
     /// Board to preselect, e.g. the Library's active board filter.
     var initialBoardID: UUID?
 
     @State private var urlText: String = ""
+    /// What the person writes about a passage.
+    @State private var words: String = ""
+    /// The item already holding the passage's page, if any.
+    @State private var existingTitle: String?
     @State private var selectedBoardID: UUID?
     @State private var isSaving = false
 
     private var canSave: Bool {
-        !urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving
+        guard !isSaving else { return false }
+        return passage != nil || !urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var passage: (text: String, page: URL)? { link?.passage }
+
+    private var noBoardLabel: String {
+        if passage == nil { return "None (Inbox)" }
+        return existingTitle == nil ? "None" : "Keep its boards"
+    }
+
+    private var noBoardFooter: String? {
+        if passage == nil { return "Without a board, it lands in Today's inbox." }
+        return existingTitle == nil ? "Without a board, it goes to the Library." : nil
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                // MARK: - URL input
-                Section {
-                    HStack {
-                        TextField(
-                            "URL or text",
-                            text: $urlText,
-                            prompt: Text("Paste a URL or type a note")
-                                .font(.groveBody)
-                                .foregroundStyle(Color.textMuted)
-                        )
-                        .font(.groveBody)
-                        .foregroundStyle(Color.textPrimary)
-                        .textContentType(.URL)
-                        #if os(iOS)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .autocorrectionDisabled()
-
-                        Button {
-                            pasteFromClipboard()
-                        } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .font(.groveBody)
-                                .fontWeight(.medium)
-                                .foregroundStyle(Color.textSecondary)
-                                .frame(minWidth: LayoutDimensions.minTouchTarget,
-                                       minHeight: LayoutDimensions.minTouchTarget)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Paste from clipboard")
-                    }
-                } header: {
-                    Text("Link or Text")
-                        .sectionHeaderStyle()
+                if let passage {
+                    passageSection(passage)
+                    wordsSection
+                } else {
+                    inputSection
                 }
-                .listRowBackground(Color.bgCard)
 
                 // MARK: - Board picker
                 Section {
                     Picker(selection: $selectedBoardID) {
-                        Text("None (Inbox)")
+                        Text(noBoardLabel)
                             .font(.groveBody)
                             .tag(UUID?.none)
                         ForEach(boards) { board in
@@ -87,9 +72,11 @@ struct CaptureSheetView: View {
                     Text("Add to Board")
                         .sectionHeaderStyle()
                 } footer: {
-                    Text("Without a board, it lands in Today's inbox.")
-                        .font(.groveMeta)
-                        .foregroundStyle(Color.textTertiary)
+                    if let noBoardFooter {
+                        Text(noBoardFooter)
+                            .font(.groveMeta)
+                            .foregroundStyle(Color.textTertiary)
+                    }
                 }
                 .listRowBackground(Color.bgCard)
             }
@@ -124,15 +111,91 @@ struct CaptureSheetView: View {
                 }
             }
             .onAppear {
-                if let prefillURL, !prefillURL.isEmpty, urlText.isEmpty {
-                    urlText = prefillURL
+                if let passage {
+                    existingTitle = CaptureService(modelContext: modelContext)
+                        .existingItem(forURL: passage.page.absoluteString)?.title
+                } else if let prefill = link?.prefill, urlText.isEmpty {
+                    urlText = prefill
                 }
                 if selectedBoardID == nil, let initialBoardID,
                    boards.contains(where: { $0.id == initialBoardID }) {
                     selectedBoardID = initialBoardID
                 }
             }
+            // A swipe must not throw away what was written.
+            .interactiveDismissDisabled(!words.isEmpty)
         }
+    }
+
+    // MARK: - Sections
+
+    private var inputSection: some View {
+        Section {
+            HStack {
+                TextField(
+                    "URL or text",
+                    text: $urlText,
+                    prompt: Text("Paste a URL or type a note")
+                        .font(.groveBody)
+                        .foregroundStyle(Color.textMuted)
+                )
+                .font(.groveBody)
+                .foregroundStyle(Color.textPrimary)
+                .textContentType(.URL)
+                #if os(iOS)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+
+                Button {
+                    pasteFromClipboard()
+                } label: {
+                    Image(systemName: "doc.on.clipboard")
+                        .font(.groveBody)
+                        .fontWeight(.medium)
+                        .foregroundStyle(Color.textSecondary)
+                        .frame(minWidth: LayoutDimensions.minTouchTarget,
+                               minHeight: LayoutDimensions.minTouchTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Paste from clipboard")
+            }
+        } header: {
+            Text("Link or Text")
+                .sectionHeaderStyle()
+        }
+        .listRowBackground(Color.bgCard)
+    }
+
+    private func passageSection(_ passage: (text: String, page: URL)) -> some View {
+        Section {
+            PassagePreview(
+                passage: passage.text,
+                address: CaptureLink.displayAddress(passage.page),
+                existingTitle: existingTitle
+            )
+            .padding(.vertical, Spacing.xs)
+        } header: {
+            Text("Passage")
+                .sectionHeaderStyle()
+        }
+        .listRowBackground(Color.bgCard)
+    }
+
+    private var wordsSection: some View {
+        Section {
+            TextField("Your own words, if you like", text: $words, axis: .vertical)
+                .font(.groveBody)
+                .foregroundStyle(Color.textPrimary)
+                .lineLimit(3...8)
+                .frame(minHeight: LayoutDimensions.minTouchTarget)
+        } header: {
+            Text("Note")
+                .sectionHeaderStyle()
+        }
+        .listRowBackground(Color.bgCard)
     }
 
     // MARK: - Actions
@@ -146,15 +209,24 @@ struct CaptureSheetView: View {
     }
 
     private func save() {
-        let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard canSave else { return }
         isSaving = true
 
-        let captureService = CaptureService(modelContext: modelContext)
         let board = selectedBoardID.flatMap { boardID in
             boards.first(where: { $0.id == boardID })
         }
-        _ = captureService.captureItem(input: trimmed, board: board)
+        if let passage {
+            ReadingCapture.addPassage(
+                passage.text,
+                words: words,
+                fromPage: passage.page,
+                board: board,
+                in: modelContext
+            )
+        } else {
+            let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+            _ = CaptureService(modelContext: modelContext).captureItem(input: trimmed, board: board)
+        }
 
         dismiss()
     }

@@ -479,19 +479,32 @@ struct CaptureBarView: View {
 
 // MARK: - Capture Bar Overlay
 
-/// The floating ⌘N capture card: `CaptureBarView` in its overlay presentation.
+/// The floating ⌘N capture card: `CaptureBarView` in its overlay presentation,
+/// or `PassageCaptureCard` when a link brought a passage.
 struct CaptureBarOverlayView: View {
     @Binding var isPresented: Bool
+    @Binding var hasDraft: Bool
     var currentBoardID: UUID?
-    /// Text to start with, from a grove://capture link. Nothing is saved
-    /// until the user confirms it.
-    var prefill: String?
+    /// What a grove://capture link brought. Nothing is saved until the user
+    /// confirms it.
+    var link: CaptureLink?
 
     var body: some View {
-        CaptureBarView(
-            presentation: .overlay(isPresented: $isPresented),
-            currentBoardID: currentBoardID,
-            prefill: prefill
-        )
+        if let passage = link?.passage {
+            PassageCaptureCard(
+                passage: passage.text,
+                page: passage.page,
+                isPresented: $isPresented,
+                hasDraft: $hasDraft
+            )
+        } else {
+            CaptureBarView(
+                presentation: .overlay(isPresented: $isPresented),
+                // A link comes from another app, so the board that happens to
+                // be open here has nothing to do with it.
+                currentBoardID: link == nil ? currentBoardID : nil,
+                prefill: link?.prefill
+            )
+        }
     }
 }

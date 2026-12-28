@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// Share Extension entry point.
 ///
-/// Extracts a URL or plain text from the share sheet, then presents
+/// Extracts a URL, plain text or both from the share sheet, then presents
 /// ShareExtensionView — a SwiftUI form with title/domain preview,
 /// board picker, and optional note — for the user to review before saving.
 final class ShareViewController: UIViewController {
@@ -30,7 +30,7 @@ final class ShareViewController: UIViewController {
 
     // MARK: - Content Extraction
 
-    /// Walks through shared NSExtensionItems, extracts the first URL or text,
+    /// Walks through shared NSExtensionItems, collects the first URL and text,
     /// then presents the SwiftUI share view for user confirmation.
     private func extractAndPresent() async {
         guard let extensionItems = extensionContext?.inputItems as? [NSExtensionItem] else {
@@ -38,60 +38,54 @@ final class ShareViewController: UIViewController {
             return
         }
 
+        // A share can carry a link and a text side by side, in either order,
+        // so look at everything before deciding what it is.
+        var url: String?
+        var text: String?
+        var contentText: String?
+
         for extensionItem in extensionItems {
-            guard let attachments = extensionItem.attachments else { continue }
+            if contentText == nil {
+                contentText = extensionItem.attributedContentText?.string
+            }
 
-            for provider in attachments {
-                // Prefer URL attachments (web page shares)
-                if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-                    if let result = try? await provider.loadItem(
-                        forTypeIdentifier: UTType.url.identifier
-                    ) {
-                        let urlString: String?
-                        if let url = result as? URL {
-                            urlString = url.absoluteString
-                        } else if let string = result as? String {
-                            urlString = string
-                        } else {
-                            urlString = nil
-                        }
-
-                        if let urlString {
-                            let title = extensionItem.attributedContentText?.string
-                            presentShareView(url: urlString, title: title)
-                            return
-                        }
+            for provider in extensionItem.attachments ?? [] {
+                if url == nil, provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
+                   let result = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) {
+                    if let shared = result as? URL {
+                        url = shared.absoluteString
+                    } else if let shared = result as? String {
+                        url = shared
                     }
+                    if url != nil { continue }
                 }
 
-                // Fall back to plain text
-                if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-                    if let result = try? await provider.loadItem(
-                        forTypeIdentifier: UTType.plainText.identifier
-                    ),
-                       let text = result as? String {
-                        presentShareView(url: text, title: nil)
-                        return
-                    }
+                if text == nil, provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
+                   let result = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) {
+                    text = result as? String
                 }
             }
         }
 
-        completeExtension()
+        let content = SharedContent(url: url, text: text, contentText: contentText)
+        guard content.pageURL != nil || content.text != nil else {
+            completeExtension()
+            return
+        }
+        presentShareView(content)
     }
 
     // MARK: - Present SwiftUI View
 
     @MainActor
-    private func presentShareView(url: String, title: String?) {
+    private func presentShareView(_ content: SharedContent) {
         guard let container = modelContainer else {
             completeExtension()
             return
         }
 
         let shareView = ShareExtensionView(
-            sharedURL: url,
-            sharedTitle: title,
+            content: content,
             onComplete: { [weak self] in
                 self?.completeExtension()
             }

@@ -40,10 +40,12 @@ enum ReadingCapture {
     static func capturePage(
         _ url: URL,
         readFrom readerItem: Item?,
+        board: Board? = nil,
+        using service: CaptureService? = nil,
         in context: ModelContext
     ) -> (item: Item, isDuplicate: Bool) {
-        let capture = CaptureService(modelContext: context)
-        let (captured, isDuplicate) = capture.captureItemDetailed(input: url.absoluteString)
+        let capture = service ?? CaptureService(modelContext: context)
+        let (captured, isDuplicate) = capture.captureItemDetailed(input: url.absoluteString, board: board)
         if captured.status == .inbox {
             captured.status = .active
         }
@@ -56,6 +58,54 @@ enum ReadingCapture {
             recordProvenance(from: readerItem, to: captured, in: context)
         }
         return (captured, isDuplicate)
+    }
+
+    // MARK: - Passages from elsewhere
+
+    /// Keeps a passage the person selected in another app, with what they wrote
+    /// about it. The page joins the library, or is found there, and the passage
+    /// goes on it as the same block a highlight in the reader makes.
+    @discardableResult
+    static func addPassage(
+        _ passage: String,
+        words: String,
+        fromPage page: URL,
+        board: Board? = nil,
+        using service: CaptureService? = nil,
+        in context: ModelContext
+    ) -> (item: Item, isDuplicate: Bool) {
+        let result = capturePage(page, readFrom: nil, board: board, using: service, in: context)
+        addBlock(highlight: passage, words: words, to: result.item, in: context)
+        promoteAfterWriting(result.item, in: context)
+        try? context.save()
+        WikiLinkSync.sync(item: result.item, content: words, modelContext: context)
+        return result
+    }
+
+    /// Puts a highlight, the person's words, or both on an item, after what is
+    /// already there. Does nothing when both are empty. The caller saves.
+    @discardableResult
+    static func addBlock(
+        highlight: String?,
+        words: String,
+        to item: Item,
+        in context: ModelContext
+    ) -> ReflectionBlock? {
+        let quote = highlight?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let content = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !quote.isEmpty || !content.isEmpty else { return nil }
+
+        let block = ReflectionBlock(
+            item: item,
+            blockType: .keyInsight,
+            content: content,
+            highlight: quote.isEmpty ? nil : quote,
+            position: (item.reflections.map(\.position).max() ?? -1) + 1
+        )
+        context.insert(block)
+        item.reflections.append(block)
+        item.updatedAt = .now
+        return block
     }
 
     // MARK: - Provenance

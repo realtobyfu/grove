@@ -74,7 +74,10 @@ struct ContentViewNotificationHandlers: ViewModifier {
             // Links go to the window that is already open, not to a new one.
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .onChange(of: viewModel.showCaptureOverlay) { _, isShown in
-                if !isShown { viewModel.capturePrefill = nil }
+                if !isShown {
+                    viewModel.captureLink = nil
+                    viewModel.captureHasDraft = false
+                }
             }
             .onChange(of: viewModel.showSearch) { _, isShown in
                 if !isShown { viewModel.searchPrefill = nil }
@@ -183,9 +186,10 @@ struct ContentViewNotificationHandlers: ViewModifier {
             viewModel.selectedConversation = conversation
             withAnimation(RightRailMetrics.widthChange) { viewModel.showChatPanel = true }
 
-        case .capture(let prefillURL):
+        case .capture(let link):
+            guard !viewModel.captureHasDraft else { return }
             viewModel.showSearch = false
-            viewModel.capturePrefill = prefillURL
+            viewModel.captureLink = link
             viewModel.showCaptureOverlay = true
 
         case .search(let query):

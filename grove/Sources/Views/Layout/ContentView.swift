@@ -329,6 +329,7 @@ struct ContentView: View {
             Color.black.opacity(0.2)
                 .ignoresSafeArea()
                 .onTapGesture {
+                    guard !viewModel.captureHasDraft else { return }
                     withAnimation(.easeOut(duration: 0.2)) {
                         viewModel.showCaptureOverlay = false
                     }
@@ -338,11 +339,12 @@ struct ContentView: View {
                 @Bindable var vm = viewModel
                 CaptureBarOverlayView(
                     isPresented: $vm.showCaptureOverlay,
+                    hasDraft: $vm.captureHasDraft,
                     currentBoardID: currentBoardID,
-                    prefill: viewModel.capturePrefill
+                    link: viewModel.captureLink
                 )
                 // A second link while the card is open starts it again.
-                .id(viewModel.capturePrefill)
+                .id(viewModel.captureLink)
                 .padding(.top, 80)
                 Spacer()
             }

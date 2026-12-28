@@ -31,15 +31,20 @@ enum ExtensionItemProcessor {
             imageDownloader: imageDownloader
         )
 
+        var dropped: Set<UUID> = []
+
         for item in pending {
             // Clear the extension flag immediately to avoid reprocessing
             item.isPendingFromExtension = false
 
             // Dedupe: the Share Extension can't run the main app's URL dedupe, so
             // reconcile here — if this URL already exists as a reachable item,
-            // drop the duplicate the extension created.
+            // drop the duplicate the extension created. What the person wrote,
+            // marked and filed goes to the item that stays.
             if let urlString = item.sourceURL,
-               duplicateExists(of: urlString, excluding: item.id, in: items) {
+               let existing = existingItem(for: urlString, excluding: dropped.union([item.id]), in: items) {
+                moveUserWork(from: item, to: existing, context: context)
+                dropped.insert(item.id)
                 context.delete(item)
                 continue
             }
@@ -74,18 +79,40 @@ enum ExtensionItemProcessor {
         try? context.save()
     }
 
-    /// Whether a reachable (non-pending, non-dismissed/archived) item already
+    /// The reachable (non-pending, non-dismissed/archived) item that already
     /// has the same normalized source URL.
-    private static func duplicateExists(of urlString: String, excluding id: UUID, in items: [Item]) -> Bool {
+    private static func existingItem(for urlString: String, excluding ids: Set<UUID>, in items: [Item]) -> Item? {
         let normalized = CaptureService.normalizedURLString(urlString)
-        return items.contains { other in
-            guard other.id != id,
+        return items.first { other in
+            guard !ids.contains(other.id),
                   !other.isPendingFromExtension,
                   !other.isSuggestionDismissed,
                   other.status != .dismissed, other.status != .archived,
                   let source = other.sourceURL else { return false }
             return CaptureService.normalizedURLString(source) == normalized
         }
+    }
+
+    /// Passages, notes and boards from a duplicate. The blocks are copied, not
+    /// moved: deleting the duplicate deletes every block still tied to it.
+    private static func moveUserWork(from duplicate: Item, to existing: Item, context: ModelContext) {
+        let blocks = duplicate.reflections.sorted { $0.position < $1.position }
+        let newBoards = duplicate.boards.filter { board in
+            !existing.boards.contains { $0.id == board.id }
+        }
+        guard !blocks.isEmpty || !newBoards.isEmpty else { return }
+
+        for block in blocks {
+            let copy = ReadingCapture.addBlock(
+                highlight: block.highlight,
+                words: block.content,
+                to: existing,
+                in: context
+            )
+            copy?.createdAt = block.createdAt
+        }
+        existing.boards.append(contentsOf: newBoards)
+        ReadingCapture.promoteAfterWriting(existing, in: context)
     }
 
     /// Only http(s) URLs get classified — a local-file or custom-scheme source

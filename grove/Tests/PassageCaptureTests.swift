@@ -1,0 +1,138 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import grove
+
+/// Passages from other apps end up as ordinary highlights, on one item per page.
+@MainActor
+struct PassageCaptureTests {
+    private let page = URL(string: "https://example.com/article")!
+
+    @Test func aNewPageJoinsTheLibraryWithThePassageAndTheWords() throws {
+        let context = try makeContext()
+        let board = Board(title: "Research")
+        context.insert(board)
+
+        let result = ReadingCapture.addPassage(
+            "A line worth keeping", words: "  Because of this  ",
+            fromPage: page, board: board, using: offlineCapture(context), in: context
+        )
+
+        #expect(!result.isDuplicate)
+        #expect(result.item.sourceURL == page.absoluteString)
+        #expect(result.item.status == .active)
+        #expect(result.item.boards.map(\.id) == [board.id])
+        let block = try #require(result.item.reflections.first)
+        #expect(result.item.reflections.count == 1)
+        #expect(block.highlight == "A line worth keeping")
+        #expect(block.content == "Because of this")
+        #expect(block.blockType == .keyInsight)
+        #expect(block.position == 0)
+    }
+
+    @Test func aPageAlreadyInTheLibraryGetsThePassage() throws {
+        let context = try makeContext()
+        let item = insertArticle(in: context)
+        ReadingCapture.addBlock(highlight: "First", words: "Mine", to: item, in: context)
+        try context.save()
+
+        let result = ReadingCapture.addPassage(
+            "Second", words: "",
+            fromPage: URL(string: "https://example.com/article/?utm_source=x#part")!,
+            using: offlineCapture(context), in: context
+        )
+
+        #expect(result.isDuplicate)
+        #expect(result.item.id == item.id)
+        #expect(try context.fetchCount(FetchDescriptor<Item>()) == 1)
+        let blocks = item.reflections.sorted { $0.position < $1.position }
+        #expect(blocks.map(\.highlight) == ["First", "Second"])
+        #expect(blocks.map(\.content) == ["Mine", ""])
+        #expect(item.title == "An Article")
+    }
+
+    @Test func aFeedSuggestionIsKeptOnceSomethingIsWrittenOnIt() throws {
+        let context = try makeContext()
+        let item = insertArticle(in: context)
+        // Already has its text, so keeping it does not fetch the page.
+        item.content = "Body"
+        item.isFeedSuggestion = true
+
+        ReadingCapture.addPassage(
+            "A line", words: "", fromPage: page, using: offlineCapture(context), in: context
+        )
+
+        #expect(!item.isFeedSuggestion)
+        #expect(item.status == .active)
+    }
+
+    @Test func nothingIsAddedWhenThereIsNothingToAdd() throws {
+        let context = try makeContext()
+        let item = insertArticle(in: context)
+        #expect(ReadingCapture.addBlock(highlight: " ", words: "\n", to: item, in: context) == nil)
+        #expect(item.reflections.isEmpty)
+    }
+
+    // MARK: - Share extension
+
+    @Test func aShareOfAKnownPageGivesItsPassageAndBoardToTheOneInTheLibrary() throws {
+        let context = try makeContext()
+        let existing = insertArticle(in: context)
+        ReadingCapture.addBlock(highlight: "Earlier", words: "", to: existing, in: context)
+        let board = Board(title: "Research")
+        context.insert(board)
+
+        for quote in ["Shared one", "Shared two"] {
+            let shared = Item(title: "Shared", type: .article)
+            shared.sourceURL = page.absoluteString
+            shared.isPendingFromExtension = true
+            shared.isFetchingMetadata = true
+            context.insert(shared)
+            ReadingCapture.addBlock(highlight: quote, words: "Note on \(quote)", to: shared, in: context)
+            shared.boards.append(board)
+        }
+        try context.save()
+
+        ExtensionItemProcessor.processIfNeeded(
+            context: context,
+            metadataFetcher: MockURLMetadataFetcher(),
+            imageDownloader: MockImageDownloadService()
+        )
+
+        let items = try context.fetch(FetchDescriptor<Item>())
+        #expect(items.map(\.id) == [existing.id])
+        #expect(Set(existing.reflections.compactMap(\.highlight)) == ["Earlier", "Shared one", "Shared two"])
+        #expect(Set(existing.reflections.map(\.content)) == ["", "Note on Shared one", "Note on Shared two"])
+        #expect(Set(existing.reflections.map(\.position)) == [0, 1, 2])
+        #expect(existing.boards.map(\.id) == [board.id])
+        #expect(try context.fetchCount(FetchDescriptor<ReflectionBlock>()) == 3)
+    }
+
+    // MARK: - Helpers
+
+    private func insertArticle(in context: ModelContext) -> Item {
+        let item = Item(title: "An Article", type: .article)
+        item.status = .active
+        item.sourceURL = page.absoluteString
+        context.insert(item)
+        return item
+    }
+
+    private func offlineCapture(_ context: ModelContext) -> CaptureService {
+        CaptureService(
+            modelContext: context,
+            metadataFetcher: MockURLMetadataFetcher(),
+            imageDownloader: MockImageDownloadService()
+        )
+    }
+
+    private func makeContext() throws -> ModelContext {
+        let config = ModelConfiguration(
+            "Tests",
+            schema: SharedModelContainer.schema,
+            isStoredInMemoryOnly: true,
+            cloudKitDatabase: .none
+        )
+        return ModelContext(try ModelContainer(for: SharedModelContainer.schema, configurations: [config]))
+    }
+}

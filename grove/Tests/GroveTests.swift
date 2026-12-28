@@ -574,7 +574,7 @@ struct GroveTests {
         let router = DeepLinkRouter()
         let encodedURL = "https%3A%2F%2Fexample.com%2Farticle"
         #expect(router.handle(URL(string: "grove://capture?url=\(encodedURL)")!))
-        #expect(router.consumeRouteIntent() == .capture(prefillURL: "https://example.com/article"))
+        #expect(router.consumeRouteIntent() == .capture(CaptureLink(url: "https://example.com/article")))
 
         #expect(router.handle(URL(string: "grove://search?q=swiftui")!))
         #expect(router.consumeRouteIntent() == .search(query: "swiftui"))
