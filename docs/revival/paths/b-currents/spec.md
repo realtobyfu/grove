@@ -194,7 +194,7 @@ Count these by hand, or from the store. Do not show them in the app.
 - Fewer than half of kept passages were placed in a current. Placing costs too much.
 - Fewer than one placed passage in four has your own words. It has become a highlighter.
 - No position was revised. Reading is not reaching your thinking.
-- You opened Reading or Following first on most days. Your habit is source-led and this home is in the way.
+- When you opened Grove, you mostly opened Reading or Following first. Your habit is source-led and this home is in the way.
 - "Put to use" is empty in every current. It has not helped you apply anything.
 - For checkpoint 4: fewer than half the groups make you want to open them. Do not build Nearby. Keep neighbours by shared works.
 

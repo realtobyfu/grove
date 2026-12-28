@@ -204,15 +204,18 @@ Technical risks worth naming:
 
 ## 10. What would prove this wrong
 
-Use it for two weeks as the only reading tool. No tracking inside the app. Count by hand, or from the store at the end.
+Use it for two weeks beside whatever else you read in. No change of habit and no tracking inside the app. Look back once, at the end.
 
 This path is wrong if:
 
-- fewer than 4 pieces were finished, or more than half were finished without a sentence;
+- nothing saved in it was used again;
+- of the pieces finished here, more than half were finished without a sentence;
 - fewer than 1 in 4 margin passages were worth reading, checked by hand on 40 of them;
 - no old note changed what you wrote or did;
-- the desk sat at five for a week, so the limit moved the pile and did not shrink it;
-- you went back to the original page in a browser to read.
+- the desk sat at five while you were reading here, so the limit moved the pile and did not shrink it;
+- what was worth keeping was saved somewhere else.
+
+Reading in the browser does not count against it.
 
 Cheapest early test, before the margin is built: take 40 paragraphs from articles you have saved, run checkpoint 3's matcher, and judge the top two results of each. **If fewer than 20 of the 80 are worth reading, do not build checkpoint 4.**
 

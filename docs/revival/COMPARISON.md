@@ -102,7 +102,7 @@ I did not add the scores up. The rows are not equal. Cost, no energy and several
 - "What did it say?" asks about the article. "Where do I stand?" asks about you. The second question is closer to use.
 - "Finish" may become a chore, and "Finish without a note" may become the habit.
 
-I take this seriously. It is why the board page comes before the margin in the plan. But B asks for work at the moment when someone returning has the least to give. A person has to be reading again before there is anything to gather.
+I take this seriously. It is why the board page comes before the margin in the plan. But B asks for work at the moment when someone returning has the least to give. Something has to be read or saved before there is anything to gather.
 
 ## What to build
 
@@ -168,7 +168,7 @@ Rules for all of them: no change to a stored property, no new model, no bulk cha
 - Data risk: none for the first part. Low for the second.
 - Verify: open a board with a hundred or more items. Revise twice and see both earlier lines. Export the board. Open the store in the previous build and find the note intact.
 
-**Stop here and use it for two weeks.** This is already a full loop: read, say it, gather, take a position.
+**Stop here and use it for two weeks, beside whatever else you read in.** This is already a full loop: read, say it, gather, take a position.
 
 ### 6. Marks in PDFs
 
@@ -189,7 +189,7 @@ Only then build the margin, inside the reader page, for your own notes. Unread p
 
 Towards B:
 
-- After two weeks with checkpoints 1 to 5, the board page is opened first on most days.
+- After two weeks with checkpoints 1 to 5, the board page is what you open first, on most of the days you open Grove.
 - Most boards have been given a real question, and positions are revised.
 - Finish sentences are written but never seen again.
 
@@ -197,8 +197,9 @@ Then make boards the home, and design a proper store for passages in boards.
 
 Away from both:
 
-- Fewer than four pieces are finished in two weeks. Then the trouble is choosing or time, not the app's structure.
-- Pages are still read in the browser. Then only the reader matters, and everything else should wait.
+- In two weeks, nothing saved in Grove was used again, or what was worth keeping was saved somewhere else. Then stop adding to it.
+
+Reading in the browser, or finishing few pieces here, is not a sign against Grove. It has to be useful as one place among several.
 
 Against the margin, whatever the home:
 
