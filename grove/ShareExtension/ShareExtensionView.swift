@@ -2,16 +2,16 @@ import SwiftUI
 import SwiftData
 
 /// SwiftUI view for the Share Extension — shows a preview of the shared
-/// content (title + domain), a board picker from the shared store, an
-/// optional note field, and Save/Cancel toolbar buttons.
+/// content (title + domain), any text that came with the page, a board
+/// picker from the shared store, an optional note field, and Save/Cancel
+/// toolbar buttons.
 ///
 /// The view writes directly to the shared ModelContainer (App Group).
 /// Heavy processing (metadata fetch, auto-tagging, overview generation)
 /// is deferred to the main app's next launch to stay within the
 /// extension's 120 MB memory limit.
 struct ShareExtensionView: View {
-    let sharedURL: String
-    let sharedTitle: String?
+    let content: SharedContent
     let onComplete: () -> Void
 
     @Environment(\.modelContext) private var modelContext
@@ -20,22 +20,30 @@ struct ShareExtensionView: View {
     @State private var noteText = ""
     @State private var selectedBoardID: UUID?
     @State private var isSaving = false
+    /// Whether the text that came with a page is kept as a passage. Off means
+    /// it is only used as the page's title.
+    @State private var keepsPassage: Bool
+
+    init(content: SharedContent, onComplete: @escaping () -> Void) {
+        self.content = content
+        self.onComplete = onComplete
+        _keepsPassage = State(initialValue: content.textIsLikelyPassage)
+    }
 
     private var displayTitle: String {
-        if let title = sharedTitle, !title.isEmpty {
-            return title
-        }
-        return sharedURL
+        itemTitle ?? content.pageURL ?? content.text ?? ""
+    }
+
+    /// The title the sharing app gave, or the shared text when the person says
+    /// it is not a passage. Fetching the page replaces it later.
+    private var itemTitle: String? {
+        content.title ?? (content.pageURL != nil && !keepsPassage ? content.text : nil)
     }
 
     private var domain: String? {
-        guard let url = URL(string: sharedURL),
+        guard let page = content.pageURL, let url = URL(string: page),
               let host = url.host else { return nil }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-
-    private var isURL: Bool {
-        URL(string: sharedURL)?.scheme?.lowercased().hasPrefix("http") == true
     }
 
     var body: some View {
@@ -43,6 +51,7 @@ struct ShareExtensionView: View {
             Form {
                 Group {
                     previewSection
+                    passageSection
                     boardPickerSection
                     noteSection
                 }
@@ -96,6 +105,24 @@ struct ShareExtensionView: View {
         }
     }
 
+    /// Text that came along with a page. It may be what the person selected or
+    /// only the page's title, so they can say which.
+    @ViewBuilder
+    private var passageSection: some View {
+        if content.pageURL != nil, let text = content.text {
+            Section {
+                Toggle("Keep as a highlight", isOn: $keepsPassage)
+                if keepsPassage {
+                    Text(text)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                }
+            } header: {
+                Text("Shared Text")
+            }
+        }
+    }
+
     private var boardPickerSection: some View {
         Section {
             Picker("Board", selection: $selectedBoardID) {
@@ -125,32 +152,31 @@ struct ShareExtensionView: View {
     private func save() {
         isSaving = true
 
-        let item = Item(
-            title: sharedTitle ?? (isURL ? sharedURL : String(sharedURL.prefix(80))),
-            type: isURL ? .article : .note
-        )
-        item.status = .inbox
+        let trimmedNote = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let item: Item
 
-        if isURL {
-            item.sourceURL = sharedURL
-        } else {
-            item.content = sharedURL
-        }
-
-        // Mark as needing metadata fetch so the main app picks it up
-        if isURL {
+        if let page = content.pageURL {
+            item = Item(title: itemTitle ?? page, type: .article)
+            item.sourceURL = page
+            // Mark as needing metadata fetch so the main app picks it up
             item.isFetchingMetadata = true
             item.isPendingFromExtension = true
+            modelContext.insert(item)
+            // The passage and the note are a block, as in the reader. Fetching
+            // the page later replaces `content`, so a note there would be lost.
+            ReadingCapture.addBlock(
+                highlight: keepsPassage ? content.text : nil,
+                words: trimmedNote,
+                to: item,
+                in: modelContext
+            )
+        } else {
+            let text = content.text ?? ""
+            item = Item(title: String(text.prefix(80)), type: .note)
+            item.content = trimmedNote.isEmpty ? text : text + "\n\n---\n" + trimmedNote
+            modelContext.insert(item)
         }
-
-        // Append note if provided
-        let trimmedNote = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedNote.isEmpty {
-            let existing = item.content ?? ""
-            item.content = existing.isEmpty ? trimmedNote : existing + "\n\n---\n" + trimmedNote
-        }
-
-        modelContext.insert(item)
+        item.status = .inbox
 
         // Assign to board if selected
         if let boardID = selectedBoardID,
