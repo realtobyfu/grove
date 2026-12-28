@@ -27,7 +27,7 @@ enum Questions {
             if a.progress != b.progress { return a.progress > b.progress }
             return a.item.createdAt > b.item.createdAt
         }
-        return read.map(\.item)
+        return read.map { $0.item }
     }
 
     /// Starts a question, with pieces for it if there are any. A board that
@@ -55,7 +55,7 @@ enum Questions {
     /// limited because each is compared with every other one, and per
     /// newsletter so that a busy one leaves room for the rest.
     static func withoutQuestion(_ items: [Item], limit: Int = 200, limitPerNewsletter: Int = 20) -> [Item] {
-        let waiting: [Item] = items.filter(isWaiting).sorted { a, b in a.createdAt > b.createdAt }
+        let waiting: [Item] = items.filter { isWaiting($0) }.sorted { a, b in a.createdAt > b.createdAt }
         var result: [Item] = []
         var issues: [String: Int] = [:]
         for item in waiting {
