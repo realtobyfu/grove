@@ -106,7 +106,7 @@ struct OnboardingFlowView: View {
                 )
                 featureRow(
                     icon: "book",
-                    description: "Read distraction-free and keep highlights"
+                    description: "Read here when it suits you, and keep highlights"
                 )
                 featureRow(
                     icon: "highlighter",

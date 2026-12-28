@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// iOS Today screen — the desk, then the inbox.
+/// iOS Today screen — the desk, recent notes, then the inbox.
 struct MobileHomeView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.modelContext) private var modelContext
@@ -25,15 +25,29 @@ struct MobileHomeView: View {
     }
 
     var body: some View {
+        let deskIsEmpty = ReadingDesk.isEmpty(in: allItemsByDate)
+        let notes = ReadingDesk.recentNotes(in: allItemsByDate)
+        let rowInsets = EdgeInsets(
+            top: Spacing.sm,
+            leading: LayoutDimensions.contentPaddingH,
+            bottom: Spacing.lg,
+            trailing: LayoutDimensions.contentPaddingH
+        )
+
         List {
             Section {
-                DeskSection(items: allItemsByDate, onOpen: open)
-                    .listRowInsets(EdgeInsets(
-                        top: Spacing.sm,
-                        leading: LayoutDimensions.contentPaddingH,
-                        bottom: Spacing.lg,
-                        trailing: LayoutDimensions.contentPaddingH
-                    ))
+                if !deskIsEmpty {
+                    DeskSection(items: allItemsByDate, onOpen: open)
+                        .listRowInsets(rowInsets)
+                }
+                if !notes.isEmpty {
+                    RecentNotesSection(notes: notes, onOpen: open)
+                        .listRowInsets(rowInsets)
+                }
+                if deskIsEmpty && notes.isEmpty {
+                    TodayStart(showsButton: inboxItems.isEmpty) { showCaptureSheet = true }
+                        .listRowInsets(rowInsets)
+                }
             }
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)

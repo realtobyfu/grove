@@ -10,6 +10,11 @@ enum ReadingDesk {
     /// so two devices that each add one never lose either.
     static let comfortableSize = 5
 
+    /// Today offers what was read or written in the last three weeks, so that
+    /// someone who comes by once a week still finds it and an old pile does
+    /// not wait for them. Pieces the user put on the desk stay until taken off.
+    static let recentDays = 21
+
     // MARK: - What is on it
 
     /// Pieces the user put here, last opened first.
@@ -21,17 +26,30 @@ enum ReadingDesk {
 
     /// Pieces started and left, offered while the desk has room. Worked out
     /// on the spot and never stored, so an old library is not rearranged.
-    static func partRead(in items: [Item], limit: Int) -> [Item] {
+    /// Older ones stay in the library; when the desk would be empty, the last
+    /// of them is offered alone.
+    static func partRead(in items: [Item], limit: Int, now: Date = .now) -> [Item] {
         guard limit > 0 else { return [] }
-        return Array(
-            items
-                .filter {
-                    $0.deskedAt == nil && $0.offDeskAt == nil && $0.type != .note && isReadable($0)
-                        && $0.readingProgress >= 0.03 && $0.readingProgress < 0.97
-                }
-                .sorted { $0.updatedAt > $1.updatedAt }
-                .prefix(limit)
-        )
+        let started = items
+            .filter {
+                $0.deskedAt == nil && $0.offDeskAt == nil && $0.type != .note && isReadable($0)
+                    && $0.readingProgress >= 0.03 && $0.readingProgress < 0.97
+            }
+            .map { (item: $0, readAt: $0.lastReadAt ?? $0.updatedAt) }
+            .sorted { $0.readAt > $1.readAt }
+        let recent = started.filter { isRecent($0.readAt, now: now) }
+        if recent.isEmpty, placed(in: items).isEmpty {
+            return started.prefix(1).map { $0.item }
+        }
+        return recent.prefix(limit).map { $0.item }
+    }
+
+    static func isEmpty(in items: [Item]) -> Bool {
+        placed(in: items).isEmpty && partRead(in: items, limit: 1).isEmpty
+    }
+
+    private static func isRecent(_ date: Date, now: Date) -> Bool {
+        date > now.addingTimeInterval(-Double(recentDays) * 86_400)
     }
 
     private static func isReadable(_ item: Item) -> Bool {
@@ -51,6 +69,33 @@ enum ReadingDesk {
             .lazy
             .map { $0.content.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty }
+    }
+
+    // MARK: - Notes beside it
+
+    /// Notes written or changed lately, newest first, filed or not. Leaves
+    /// out notes on the desk and the ones that hold a board's positions.
+    static func recentNotes(in items: [Item], limit: Int = 3, now: Date = .now) -> [Item] {
+        Array(
+            items
+                .filter {
+                    $0.type == .note && ($0.status == .active || $0.status == .inbox)
+                        && isRecent($0.updatedAt, now: now)
+                        && $0.boardThinkingFor == nil && $0.deskedAt == nil
+                }
+                .sorted { $0.updatedAt > $1.updatedAt }
+                .prefix(limit)
+        )
+    }
+
+    /// The note's title, or how it starts if it was saved without one.
+    static func noteLine(_ note: Item) -> String {
+        guard note.title == "Untitled Note" else { return note.title }
+        let firstLine = (note.content ?? "")
+            .split(whereSeparator: \.isNewline)
+            .map { $0.drop { $0 == "#" || $0.isWhitespace } }
+            .first { !$0.isEmpty }
+        return firstLine.map(String.init) ?? note.title
     }
 
     // MARK: - Changing it

@@ -271,6 +271,7 @@ struct PDFReaderPanel: View {
         guard abs(fraction - lastSavedProgress) >= 0.05 || fraction >= 0.995 else { return }
         lastSavedProgress = fraction
         item.readingProgress = fraction
+        item.lastReadAt = .now
         try? modelContext.save()
     }
 

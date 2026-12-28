@@ -18,6 +18,7 @@ private enum Key {
     static let summary = "summary"
     static let readingProgress = "readingProgress"
     static let readTimeMinutes = "readTimeMinutes"
+    static let lastReadAt = "lastReadAt"
     static let deskedAt = "deskedAt"
     static let offDeskAt = "offDeskAt"
     static let finishedAt = "finishedAt"
@@ -181,6 +182,13 @@ extension Item {
     var readTimeMinutes: Int? {
         get { metadata[Key.readTimeMinutes].flatMap { Int($0) } }
         set { metadata[Key.readTimeMinutes] = newValue.map { String($0) } }
+    }
+
+    /// When the reading position last moved. Nil on items read before this
+    /// was recorded; `updatedAt` does not change on reading.
+    var lastReadAt: Date? {
+        get { date(Key.lastReadAt) }
+        set { setDate(Key.lastReadAt, newValue) }
     }
 
     /// When this was put on the desk or last opened from it; nil when it is

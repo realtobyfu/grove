@@ -30,6 +30,8 @@ struct ReadingDeskTests {
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         item.deskedAt = date
         item.finishedAt = date
+        item.lastReadAt = date
+        #expect(item.metadata["lastReadAt"] == "2027-01-15T08:00:00Z")
         #expect(item.metadata["deskedAt"] == "2027-01-15T08:00:00Z")
         #expect(item.metadata["finishedAt"] == "2027-01-15T08:00:00Z")
         #expect(item.deskedAt == date)
@@ -59,6 +61,77 @@ struct ReadingDeskTests {
         ReadingDesk.place(item, in: context)
         #expect(ReadingDesk.placed(in: [item]).count == 1)
         #expect(item.offDeskAt == nil)
+    }
+
+    // MARK: - Coming back after a while
+
+    private func daysAgo(_ days: Double) -> Date { .now.addingTimeInterval(-days * 86_400) }
+
+    @Test func anOldPileIsNotOfferedBesideRecentReading() throws {
+        let context = try makeContext()
+        let items = ["Week", "Month", "Older"].map { makeItem($0, progress: 0.3, in: context) }
+        for (item, days) in zip(items, [7.0, 31, 60]) { item.lastReadAt = daysAgo(days) }
+
+        #expect(ReadingDesk.partRead(in: items, limit: 5).map(\.title) == ["Week"])
+        // With nothing fresher, only the last one is offered.
+        #expect(ReadingDesk.partRead(in: Array(items.dropFirst()), limit: 5).map(\.title) == ["Month"])
+        #expect(!ReadingDesk.isEmpty(in: Array(items.dropFirst())))
+        #expect(items.allSatisfy { $0.status == .active && $0.deskedAt == nil && $0.offDeskAt == nil })
+    }
+
+    @Test func anOldPieceIsNotOfferedBesideAChosenOne() throws {
+        let context = try makeContext()
+        let old = makeItem("Old", progress: 0.3, in: context)
+        old.lastReadAt = daysAgo(40)
+        let chosen = makeItem("Chosen", in: context)
+        ReadingDesk.place(chosen, in: context, now: daysAgo(90))
+
+        #expect(ReadingDesk.placed(in: [old, chosen]).map(\.title) == ["Chosen"])
+        #expect(ReadingDesk.partRead(in: [old, chosen], limit: 4).isEmpty)
+    }
+
+    @Test func readingCountsAsRecentEvenWhenTheItemWasSavedLongAgo() throws {
+        let context = try makeContext()
+        let savedLongAgo = makeItem("Read yesterday", progress: 0.3, in: context)
+        savedLongAgo.updatedAt = daysAgo(200)
+        savedLongAgo.lastReadAt = daysAgo(1)
+        let readEarlier = makeItem("Read last week", progress: 0.3, in: context)
+        readEarlier.lastReadAt = daysAgo(7)
+
+        #expect(ReadingDesk.partRead(in: [readEarlier, savedLongAgo], limit: 5).map(\.title)
+            == ["Read yesterday", "Read last week"])
+    }
+
+    @Test func recentNotesAreAShortListOfTheUsersOwn() throws {
+        let context = try makeContext()
+        func note(_ title: String, _ status: ItemStatus = .active, days: Double = 1) -> Item {
+            let note = Item(title: title, type: .note)
+            note.status = status
+            note.updatedAt = daysAgo(days)
+            context.insert(note)
+            return note
+        }
+        let position = note("Where I stand", days: 0)
+        position.boardThinkingFor = UUID()
+        let items = [
+            note("Old", days: 30), note("Third", days: 3), note("First", .inbox, days: 1), note("Second", days: 2),
+            note("Fourth", days: 4), note("Dropped", .dismissed), note("Archived", .archived), position,
+            makeItem("Article", in: context),
+        ]
+        let before = items.map(\.metadata)
+
+        #expect(ReadingDesk.recentNotes(in: items).map(\.title) == ["First", "Second", "Third"])
+        #expect(items.map(\.metadata) == before)
+        #expect(ReadingDesk.isEmpty(in: items))
+    }
+
+    @Test func aNoteWithoutATitleShowsHowItStarts() {
+        let note = Item(title: "Untitled Note", type: .note)
+        #expect(ReadingDesk.noteLine(note) == "Untitled Note")
+        note.content = "\n## Ask first\nThen work."
+        #expect(ReadingDesk.noteLine(note) == "Ask first")
+        note.title = "Mine"
+        #expect(ReadingDesk.noteLine(note) == "Mine")
     }
 
     @Test func aSixthPieceIsShownAndNothingIsDropped() throws {

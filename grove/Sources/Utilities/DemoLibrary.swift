@@ -72,6 +72,15 @@ enum DemoLibrary {
             if host == "journal.example" { item.thumbnail = lines() }
         }
 
+        for (title, daysAgo) in [("Checks are cheaper than rules", 1), ("Try the smaller tool first", 5)] {
+            let note = Item(title: title, type: .note)
+            note.content = title + "."
+            note.status = .active
+            note.createdAt = .now.addingTimeInterval(Double(-daysAgo) * 86_400)
+            note.updatedAt = note.createdAt
+            context.insert(note)
+        }
+
         BoardThinking.record(
             "Whatever it can undo. It acts alone where a step is cheap to reverse, and asks before anything leaves the machine.",
             as: .position, for: agents, in: context

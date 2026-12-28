@@ -35,11 +35,6 @@ struct TabRootView: View {
     @State private var showBoardPicker = false
     @State private var suggestionDismissTask: Task<Void, Never>?
 
-    /// Personal captures only — newsletter issues stay in the Newsletters tab.
-    private var inboxCount: Int {
-        allItems.filter { $0.status == .inbox && !$0.isFeedSuggestion }.count
-    }
-
     private var currentBoardID: UUID? {
         guard selectedTab == .library else { return nil }
         return libraryBoardID ?? libraryFilterBoardID
@@ -59,7 +54,6 @@ struct TabRootView: View {
                         .mobileSettingsToolbar()
                 }
             }
-            .badge(inboxCount)
 
             SwiftUI.Tab("Library", systemImage: "books.vertical", value: Tab.library) {
                 NavigationStack(path: $libraryPath) {

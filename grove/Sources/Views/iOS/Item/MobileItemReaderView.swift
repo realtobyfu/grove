@@ -633,6 +633,7 @@ struct MobileItemReaderView: View {
         guard abs(clamped - lastSavedReadingProgress) >= 0.05 || reachedEnd else { return }
         lastSavedReadingProgress = clamped
         item.readingProgress = clamped
+        item.lastReadAt = .now
         try? modelContext.save()
     }
 

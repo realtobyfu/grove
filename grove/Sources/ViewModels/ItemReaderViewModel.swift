@@ -349,6 +349,7 @@ final class ItemReaderViewModel {
         guard abs(clamped - lastSavedReadingProgress) >= 0.05 || clamped >= 0.995 else { return }
         lastSavedReadingProgress = clamped
         item.readingProgress = clamped
+        item.lastReadAt = .now
         try? modelContext.save()
     }
 
