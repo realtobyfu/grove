@@ -17,6 +17,7 @@ struct QuestionsView: View {
     @State private var nearbyIDs: [UUID] = []
     @State private var boardToEdit: Board?
     @State private var boardToDelete: Board?
+    @State private var boardToExport: Board?
 
     private var isCompact: Bool { horizontalSizeClass == .compact }
 
@@ -63,6 +64,7 @@ struct QuestionsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.bgPrimary)
         .navigationTitle("Questions")
+        .exportsDraft(of: $boardToExport)
         .task(id: waiting.map(\.id)) {
             nearbyIDs = await Questions.nearby(among: allItems)
         }
@@ -120,6 +122,8 @@ struct QuestionsView: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button("Edit Question...") { boardToEdit = board }
+            BoardExportMenuItems(board: board) { boardToExport = board }
+                .labelStyle(.titleOnly)
             Divider()
             Button("Delete Question", role: .destructive) { boardToDelete = board }
         }

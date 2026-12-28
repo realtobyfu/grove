@@ -103,6 +103,40 @@ final class BoardExportService {
         return md
     }
 
+    // MARK: - Draft
+
+    /// What the user wrote and quoted on a board, as the start of a piece of
+    /// writing. Pieces come in the order they were first marked, and each
+    /// piece's marks in the order they stand on it. Left out: earlier
+    /// positions, pieces without marks, the text of notes, and replies saved
+    /// from chat, because those may not be the user's words.
+    static func draft(for board: Board, date: Date = .now) -> BoardDraft {
+        var order: [Item] = []
+        var marks: [UUID: [ReflectionBlock]] = [:]
+        for block in BoardThinking.passages(in: board).reversed() where block.conversation == nil {
+            guard let item = block.item else { continue }
+            if marks[item.id] == nil { order.append(item) }
+            marks[item.id, default: []].append(block)
+        }
+
+        var draft = BoardDraft(title: board.title, date: date)
+        draft.opening = BoardThinking.entries(.position, for: board).first?.content ?? ""
+        draft.uses = BoardThinking.entries(.use, for: board).reversed().map(\.content)
+        draft.pieces = order.map { item in
+            let address = resolvedSourceURL(from: item.sourceURL)?.absoluteString
+            let isOwnNote = item.type == .note && BoardDraft.webAddress(address) == nil
+            let blocks = (marks[item.id] ?? []).sorted {
+                $0.position == $1.position ? $0.createdAt < $1.createdAt : $0.position < $1.position
+            }
+            return BoardDraft.Piece(
+                title: isOwnNote ? nil : item.title,
+                address: address,
+                marks: blocks.map { BoardDraft.Mark(words: $0.content, passage: $0.highlight ?? "") }
+            )
+        }
+        return draft
+    }
+
     // MARK: - Clipboard
 
     static func copyToClipboard(_ text: String) {

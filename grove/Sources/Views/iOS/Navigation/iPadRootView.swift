@@ -87,6 +87,7 @@ struct iPadRootView: View {
     @State private var showBoardPicker = false
     @State private var showNewBoardSheet = false
     @State private var boardToEdit: Board?
+    @State private var boardToExport: Board?
     @State private var suggestionDismissTask: Task<Void, Never>?
 
     private var inboxCount: Int {
@@ -343,6 +344,8 @@ struct iPadRootView: View {
                             Button("Edit Board...") {
                                 boardToEdit = board
                             }
+                            BoardExportMenuItems(board: board) { boardToExport = board }
+                                .labelStyle(.titleOnly)
                         }
                 }
             } header: {
@@ -382,6 +385,7 @@ struct iPadRootView: View {
 
         }
         .navigationTitle("Grove")
+        .exportsDraft(of: $boardToExport)
         .mobileSettingsToolbar()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

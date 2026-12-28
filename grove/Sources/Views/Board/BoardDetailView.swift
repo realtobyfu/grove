@@ -41,6 +41,7 @@ struct BoardDetailView: View {
     @State private var sortOption: BoardSortOption = .manual
     @State private var draggingItemID: UUID?
     @State private var itemToDelete: Item?
+    @State private var boardToExport: Board?
 
     /// The active items that belong to this board.
     private var effectiveItems: [Item] {
@@ -63,6 +64,7 @@ struct BoardDetailView: View {
             board: board,
             displayedItems: sortedFilteredItems,
             sortOption: sortOption,
+            onExportDraft: { boardToExport = board },
             viewMode: $viewMode,
             sortOptionBinding: $sortOption
         )
@@ -96,6 +98,7 @@ struct BoardDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle(board.title)
+        .exportsDraft(of: $boardToExport)
         .toolbar {
             ToolbarItem(placement: .secondaryAction) {
                 headerView.toolbarCluster

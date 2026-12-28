@@ -10,6 +10,7 @@ struct BoardDetailHeaderView {
     /// The board's active items in the order they are currently displayed.
     let displayedItems: [Item]
     let sortOption: BoardSortOption
+    let onExportDraft: () -> Void
 
     @Binding var viewMode: BoardViewMode
     @Binding var sortOptionBinding: BoardSortOption
@@ -68,20 +69,28 @@ struct BoardDetailHeaderView {
         .help("Grid, list, or the passages gathered on this board")
     }
 
-    var copyMarkdownButton: some View {
-        Button {
-            let markdown = BoardExportService.markdownForBoard(
-                board,
-                items: displayedItems,
-                options: BoardExportOptions()
-            )
-            BoardExportService.copyToClipboard(markdown)
+    /// Everything that takes this board out of Grove.
+    var exportMenu: some View {
+        Menu {
+            BoardExportMenuItems(board: board, onExportDraft: onExportDraft)
+            Button {
+                let markdown = BoardExportService.markdownForBoard(
+                    board,
+                    items: displayedItems,
+                    options: BoardExportOptions()
+                )
+                BoardExportService.copyToClipboard(markdown)
+            } label: {
+                Label("Copy as Markdown", systemImage: "doc.on.doc")
+            }
+            .disabled(displayedItems.isEmpty)
         } label: {
-            Label("Copy as Markdown", systemImage: "doc.on.doc")
+            Label("Export", systemImage: "square.and.arrow.up")
         }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
         .buttonStyle(.grove(.secondary, size: .compact))
-        .disabled(displayedItems.isEmpty)
-        .help("Copy this board's items as Markdown")
+        .help("Export or copy")
     }
 
     @ViewBuilder
@@ -89,7 +98,7 @@ struct BoardDetailHeaderView {
         HStack(spacing: Spacing.sm) {
             sortPicker
             viewModePicker
-            copyMarkdownButton
+            exportMenu
         }
     }
 }

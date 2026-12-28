@@ -28,8 +28,9 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `9f0de1e` | Today for someone who comes by once a week or only saves ideas: recent notes, part-read pieces for three weeks, no inbox badge on the iPhone tab | Syntax only |
 | `f79f98e` | Finish a piece read elsewhere from any item's menu; take an offered piece off the desk | Syntax only |
 | `7936230` | Save a page and a selected passage from a browser with a bookmark; the share sheet keeps link, text, note and board | Link and bookmark tests on Linux; the rest syntax only |
-| "Add the Questions page" | A page with a row of pictures for each question, the passages under their pictures when one is opened, and Nearby: unread pieces that seem to share a question | Grouping run on Linux; the rest syntax only |
+| "Add the Questions page" | A page with a row of pictures for each question, the passages under their pictures when one is opened, and Nearby: unread pieces that seem to share a question | Compiled on a Mac, 386 tests passed, iOS build succeeded (`a42f30e`) |
 | "Add an iOS widget to keep reading" | The desk's first piece on the Home Screen and the Lock Screen. Off by default, see "Widget" | File format run on Linux, project description compiled against Tuist's own source; the rest syntax only |
+| "Export a board as a writing draft" | A board or question saves as Markdown to go on writing in, and its menus copy a link to it. The Mac app may now write the files the user picks in a save panel, which its sandbox did not allow | The text and its tests run on Linux; the rest syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 
