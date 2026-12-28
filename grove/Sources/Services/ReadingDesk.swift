@@ -26,7 +26,7 @@ enum ReadingDesk {
         return Array(
             items
                 .filter {
-                    $0.deskedAt == nil && $0.type != .note && isReadable($0)
+                    $0.deskedAt == nil && $0.offDeskAt == nil && $0.type != .note && isReadable($0)
                         && $0.readingProgress >= 0.03 && $0.readingProgress < 0.97
                 }
                 .sorted { $0.updatedAt > $1.updatedAt }
@@ -64,12 +64,14 @@ enum ReadingDesk {
         }
         item.finishedAt = nil
         item.deskedAt = now
+        item.offDeskAt = nil
         item.updatedAt = now
         try? context.save()
     }
 
-    static func putBack(_ item: Item, in context: ModelContext) {
+    static func putBack(_ item: Item, in context: ModelContext, now: Date = .now) {
         item.deskedAt = nil
+        item.offDeskAt = now
         try? context.save()
     }
 
@@ -110,6 +112,7 @@ enum ReadingDesk {
     static func reopen(_ item: Item, in context: ModelContext, now: Date = .now) {
         item.finishedAt = nil
         item.deskedAt = now
+        item.offDeskAt = nil
         item.updatedAt = now
         try? context.save()
     }

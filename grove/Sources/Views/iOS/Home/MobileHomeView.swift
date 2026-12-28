@@ -59,7 +59,7 @@ struct MobileHomeView: View {
             MobileItemRouteDestinationView(route: route)
         }
         .navigationDestination(item: $deskItem) { item in
-            MobileItemReaderView(item: item)
+            MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

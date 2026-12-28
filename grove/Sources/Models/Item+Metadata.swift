@@ -19,6 +19,7 @@ private enum Key {
     static let readingProgress = "readingProgress"
     static let readTimeMinutes = "readTimeMinutes"
     static let deskedAt = "deskedAt"
+    static let offDeskAt = "offDeskAt"
     static let finishedAt = "finishedAt"
     static let sentenceBlockID = "sentenceBlockID"
 
@@ -187,6 +188,13 @@ extension Item {
     var deskedAt: Date? {
         get { date(Key.deskedAt) }
         set { setDate(Key.deskedAt, newValue) }
+    }
+
+    /// When the user took this off the desk, so that a part-read piece is not
+    /// offered again straight away. Cleared when it is put back on.
+    var offDeskAt: Date? {
+        get { date(Key.offDeskAt) }
+        set { setDate(Key.offDeskAt, newValue) }
     }
 
     /// When the user finished reading this. Independent of `status`: a

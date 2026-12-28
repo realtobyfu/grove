@@ -21,7 +21,9 @@ struct DeskSection: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: Spacing.xxl) {
                     currentSheet(current)
-                        .frame(minWidth: 440, maxWidth: .infinity)
+                        // ViewThatFits compares ideal widths, and a text's
+                        // ideal width is its whole unwrapped line.
+                        .frame(minWidth: 440, idealWidth: 440, maxWidth: .infinity)
                     otherSheets(Array(sheets.dropFirst()))
                         .frame(width: 260)
                 }

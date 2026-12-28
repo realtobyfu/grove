@@ -434,6 +434,16 @@ enum ReaderTemplate {
             timer = setTimeout(function() { timer = null; send(); }, 250);
         }, { passive: true });
         window.addEventListener('pagehide', send);
+        // An article that fits on one screen never scrolls, so showing it is
+        // reaching its end. Only the app's own page: a live site may scroll
+        // inside an element and look just as short.
+        window.addEventListener('load', function() {
+            var max = document.documentElement.scrollHeight - window.innerHeight;
+            if (max <= 0 && document.querySelector('.grove-content')) {
+                lastSent = 1;
+                window.webkit.messageHandlers.readingProgress.postMessage(1);
+            }
+        });
     })();
     """
 

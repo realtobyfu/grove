@@ -18,7 +18,8 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `d2e4ec5` | Board page of passages, "Where I stand", "Put to use" | Syntax only |
 | `b3de4ad` | Sample library for debug builds | Syntax only |
 
-Fixes found later by review follow these commits in `git log`.
+A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
+
 
 ## Pictures
 
@@ -29,7 +30,7 @@ Fixes found later by review follow these commits in `git log`.
 ## Your library
 
 - The stored schema is unchanged: no new model, no new or removed property.
-- New state uses text keys in `Item.metadata`: `deskedAt`, `finishedAt`, `sentenceBlockID`, `boardThinkingFor`.
+- New state uses text keys in `Item.metadata`: `deskedAt`, `offDeskAt`, `finishedAt`, `sentenceBlockID`, `boardThinkingFor`.
 - Your sentences and positions are ordinary reflections. An older version of the app shows them.
 - Nothing changes items at launch. Existing overviews, summaries and connections stay.
 - PDF marks are drawn in memory. The PDF file is never written.

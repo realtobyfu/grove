@@ -48,6 +48,19 @@ struct ReadingDeskTests {
         #expect(old.metadata == before)
     }
 
+    @Test func aPieceTakenOffTheDeskIsNotOfferedAgain() throws {
+        let context = try makeContext()
+        let item = makeItem("A", progress: 0.4, in: context)
+        ReadingDesk.place(item, in: context)
+        ReadingDesk.putBack(item, in: context)
+        #expect(ReadingDesk.placed(in: [item]).isEmpty)
+        #expect(ReadingDesk.partRead(in: [item], limit: 5).isEmpty)
+
+        ReadingDesk.place(item, in: context)
+        #expect(ReadingDesk.placed(in: [item]).count == 1)
+        #expect(item.offDeskAt == nil)
+    }
+
     @Test func aSixthPieceIsShownAndNothingIsDropped() throws {
         let context = try makeContext()
         let items = (0..<6).map { makeItem("\($0)", in: context) }

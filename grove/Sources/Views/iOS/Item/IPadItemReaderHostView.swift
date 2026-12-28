@@ -17,7 +17,8 @@ struct IPadItemReaderHostView: View {
         ItemReaderView(
             item: item,
             isWebViewActive: $isWebViewActive,
-            alwaysShowReflectionPanel: true
+            alwaysShowReflectionPanel: true,
+            onNavigateToItem: onOpenItem
         )
         .navigationTitle(item.title)
         #if os(iOS)

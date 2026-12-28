@@ -119,7 +119,7 @@ struct MobileBoardDetailView: View {
             MobileItemRouteDestinationView(route: route)
         }
         .navigationDestination(item: $passageSource) { item in
-            MobileItemReaderView(item: item)
+            MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
         }
         .toolbar {
             toolbarCluster

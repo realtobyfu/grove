@@ -49,7 +49,12 @@ struct PDFReaderPanel: View {
     @AppStorage("grove.pdf.trimsMargins") private var trimsMargins = false
 
     private var highlights: [String] {
-        item.reflections.compactMap(\.highlight).filter { !$0.isEmpty }
+        // Sorted, because a relationship has no fixed order and a change in
+        // order would redraw the marks and drop the current selection.
+        item.reflections
+            .sorted { $0.position < $1.position }
+            .compactMap(\.highlight)
+            .filter { !$0.isEmpty }
     }
 
     private var sourceURL: URL? {
@@ -327,8 +332,8 @@ private struct PDFDocumentView {
         coordinator.onPageChanged = onPageChanged
         coordinator.onTextSelected = onTextSelected
         if view.document !== document {
-            view.document = document
             coordinator.documentChanged()
+            view.document = document
             coordinator.restore(progress: initialProgress, in: view)
         }
         // After this update, not during it: both make PDFKit report a page or
@@ -418,6 +423,10 @@ private struct PDFDocumentView {
             isTrimmed = false
             untrimmedBoxes = [:]
             didRestore = false
+            // Page reports from the new document do not count until it settles.
+            mountedAt = Date()
+            didFinishRestoreJump = false
+            pendingRestoreIndex = nil
         }
 
         /// Draws the saved quotes. Pages are read a few at a time so a long
