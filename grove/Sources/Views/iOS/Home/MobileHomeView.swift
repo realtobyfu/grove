@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// iOS Today screen — capture, the desk, then the inbox.
+/// iOS Today screen — the desk, capture, then the inbox.
 struct MobileHomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -9,6 +9,7 @@ struct MobileHomeView: View {
     @Query(sort: \Board.sortOrder) private var boards: [Board]
 
     @Environment(iPadReaderCoordinator.self) private var readerCoordinator: iPadReaderCoordinator?
+    @State private var isInboxExpanded = false
     @State private var itemToAssign: Item?
     /// A desk piece pushed onto this stack, where no pane is there to open it in.
     @State private var deskItem: Item?
@@ -24,11 +25,11 @@ struct MobileHomeView: View {
     var body: some View {
         List {
             Section {
-                InlineCaptureBar()
+                DeskSection(items: allItemsByDate, onOpen: open)
                     .listRowInsets(EdgeInsets(
                         top: Spacing.sm,
                         leading: LayoutDimensions.contentPaddingH,
-                        bottom: Spacing.sm,
+                        bottom: Spacing.lg,
                         trailing: LayoutDimensions.contentPaddingH
                     ))
             }
@@ -37,11 +38,11 @@ struct MobileHomeView: View {
             .listRowBackground(Color.bgPrimary)
 
             Section {
-                DeskSection(items: allItemsByDate, onOpen: open)
+                InlineCaptureBar()
                     .listRowInsets(EdgeInsets(
                         top: Spacing.sm,
                         leading: LayoutDimensions.contentPaddingH,
-                        bottom: Spacing.lg,
+                        bottom: Spacing.sm,
                         trailing: LayoutDimensions.contentPaddingH
                     ))
             }
@@ -84,7 +85,17 @@ struct MobileHomeView: View {
     private var inboxSection: some View {
         if !inboxItems.isEmpty {
             Section {
-                ForEach(inboxItems) { item in
+                InboxLine(count: inboxItems.count, isExpanded: $isInboxExpanded)
+                    .listRowInsets(EdgeInsets(
+                        top: 0,
+                        leading: LayoutDimensions.contentPaddingH,
+                        bottom: 0,
+                        trailing: LayoutDimensions.contentPaddingH
+                    ))
+                    .listRowBackground(Color.bgPrimary)
+                    .listRowSeparator(.hidden)
+
+                ForEach(isInboxExpanded ? inboxItems : []) { item in
                     openItemRow(item: item) {
                         MobileInboxCard(item: item)
                     }
@@ -116,10 +127,8 @@ struct MobileHomeView: View {
                         .tint(Color.textTertiary)
                     }
                 }
-            } header: {
-                Text("Inbox")
-                    .sectionHeaderStyle()
             }
+            .listSectionSeparator(.hidden)
         }
     }
 

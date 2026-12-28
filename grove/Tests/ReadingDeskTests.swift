@@ -37,6 +37,20 @@ struct ReadingDeskTests {
         #expect(item.metadata["deskedAt"] == nil)
     }
 
+    @Test func titleSplitsAtWholeWords() {
+        func split(_ progress: Double) -> [String] {
+            let parts = ReadingDesk.splitTitle("The valley the glacier left behind", progress: progress)
+            return [parts.read, parts.rest]
+        }
+        #expect(split(0) == ["", "The valley the glacier left behind"])
+        #expect(split(0.01) == ["The", " valley the glacier left behind"])
+        #expect(split(0.61) == ["The valley the glacier", " left behind"])
+        #expect(split(0.99) == ["The valley the glacier left", " behind"])
+        #expect(split(1) == ["The valley the glacier left behind", ""])
+        #expect(ReadingDesk.splitTitle("Settings", progress: 0.4).read == "Settings")
+        #expect(ReadingDesk.splitTitle("", progress: 0.4).rest == "")
+    }
+
     @Test func readingTheDeskChangesNothing() throws {
         let context = try makeContext()
         let old = makeItem("Old inbox item", status: .inbox, progress: 0.4, in: context)
