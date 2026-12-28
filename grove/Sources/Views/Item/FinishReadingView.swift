@@ -104,7 +104,9 @@ struct FinishReadingView: View {
         isFinished = true
         Task {
             let items: [Item] = modelContext.fetchAll()
-            nearby = await NearbyReading.find(near: item, among: items)
+            let found = await NearbyReading.find(near: item, among: items)
+            nearby = found
+            FeedPictures.want(found.unread, in: modelContext)
         }
     }
 

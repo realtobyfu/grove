@@ -50,6 +50,7 @@ final class CaptureService: CaptureServiceProtocol {
                 if let board, !existing.boards.contains(where: { $0.id == board.id }) {
                     existing.boards.append(board)
                     try? modelContext.save()
+                    FeedPictures.want([existing], in: modelContext)
                 }
                 return (existing, true)
             }

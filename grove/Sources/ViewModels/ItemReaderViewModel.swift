@@ -610,8 +610,9 @@ final class ItemReaderViewModel {
     // MARK: - Thumbnail Backfill
 
     /// Downloads cover image for existing items that have a thumbnailURL but no stored thumbnail.
+    /// Not for feed pieces the user has not kept: see `FeedPictures`.
     func backfillThumbnailIfNeeded() {
-        guard item.thumbnail == nil,
+        guard item.thumbnail == nil, !item.isFeedSuggestion,
               let thumbnailURL = item.thumbnailURL,
               !thumbnailURL.isEmpty else { return }
         Task {

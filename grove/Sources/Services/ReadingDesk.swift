@@ -123,6 +123,7 @@ enum ReadingDesk {
         item.offDeskAt = nil
         item.updatedAt = now
         try? context.save()
+        FeedPictures.want([item], in: context)
     }
 
     static func putBack(_ item: Item, in context: ModelContext, now: Date = .now) {

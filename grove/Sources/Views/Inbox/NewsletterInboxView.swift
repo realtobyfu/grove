@@ -370,6 +370,7 @@ struct NewsletterInboxView: View {
         item.promoteFromFeedSuggestionIfNeeded()
         try? modelContext.save()
 
+        let pictures = FeedPictures.requests(for: [item])
         if (item.content ?? "").isEmpty, let urlString = item.sourceURL {
             let context = modelContext
             let itemID = item.id
@@ -379,7 +380,11 @@ struct NewsletterInboxView: View {
                     urlString: urlString,
                     context: context
                 )
+                // The page's own picture comes first; the feed's fills in.
+                FeedPictures.want(pictures, in: context)
             }
+        } else {
+            FeedPictures.want(pictures, in: modelContext)
         }
     }
 

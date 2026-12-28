@@ -15,8 +15,6 @@ final class FeedFetchService {
 
     private(set) var isRefreshing = false
     private var lastRefreshAt: Date?
-    /// Pictures load after the pieces are saved, one refresh after another.
-    @ObservationIgnored private var pictureTask: Task<Void, Never>?
 
     func refreshIfNeeded(in context: ModelContext) async {
         guard !isRefreshing else { return }
@@ -38,19 +36,8 @@ final class FeedFetchService {
     func fetchNow(_ source: FeedSource, in context: ModelContext) async {
         guard source.isEnabled, source.isExplicitSubscription else { return }
         var existingURLs = existingItemURLs(in: context)
-        let pictures = await fetchFeed(source, existingURLs: &existingURLs, in: context)
+        await fetchFeed(source, existingURLs: &existingURLs, in: context)
         try? context.save()
-        loadPictures(pictures, in: context)
-    }
-
-    /// Returns at once. The refresh never waits for a picture.
-    private func loadPictures(_ requests: [FeedPictures.Request], in context: ModelContext) {
-        guard !requests.isEmpty else { return }
-        let previous = pictureTask
-        pictureTask = Task {
-            await previous?.value
-            await FeedPictures.load(requests, in: context)
-        }
     }
 
     // MARK: - Fetch All Feeds
@@ -67,7 +54,6 @@ final class FeedFetchService {
         let sources = enabledSources.filter(\.isExplicitSubscription)
 
         var existingURLs = existingItemURLs(in: context)
-        var pictures: [FeedPictures.Request] = []
 
         for source in sources {
             guard source.errorCount < Self.maxErrorCount else { continue }
@@ -78,22 +64,20 @@ final class FeedFetchService {
                 continue
             }
 
-            pictures += await fetchFeed(source, existingURLs: &existingURLs, in: context)
+            await fetchFeed(source, existingURLs: &existingURLs, in: context)
         }
 
         try? context.save()
-        loadPictures(pictures, in: context)
     }
 
-    /// Adds the feed's new pieces and returns the pictures they came with.
     private func fetchFeed(
         _ source: FeedSource,
         existingURLs: inout Set<String>,
         in context: ModelContext
-    ) async -> [FeedPictures.Request] {
+    ) async {
         guard let url = URL(string: source.feedURL) else {
             source.errorCount += 1
-            return []
+            return
         }
 
         var request = URLRequest(url: url)
@@ -104,7 +88,7 @@ final class FeedFetchService {
               let httpResponse = response as? HTTPURLResponse,
               (200..<300).contains(httpResponse.statusCode) else {
             source.errorCount += 1
-            return []
+            return
         }
 
         // Reset error count on success
@@ -118,7 +102,6 @@ final class FeedFetchService {
 
         let articles = FeedParserService.parse(data: data)
         var created = 0
-        var pictures: [FeedPictures.Request] = []
 
         for article in articles {
             guard created < Self.maxNewItemsPerFeed else { break }
@@ -142,16 +125,13 @@ final class FeedFetchService {
             item.isFeedSuggestion = true
             item.feedSourceID = source.id.uuidString
             item.publishedAt = article.publishedAt
-            if let address = FeedPictures.address(article.imageURL, of: article.url) {
-                item.thumbnailURL = address
-                pictures.append(FeedPictures.Request(itemID: item.id, address: address))
-            }
+            // Only the address. `FeedPictures` loads it if the piece is kept.
+            item.thumbnailURL = FeedPictures.address(article.imageURL, of: article.url)
 
             context.insert(item)
             existingURLs.insert(CaptureService.normalizedURLString(article.url))
             created += 1
         }
-        return pictures
     }
 
     // MARK: - Deduplication

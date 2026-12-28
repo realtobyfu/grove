@@ -62,30 +62,54 @@ struct FeedPicturesTests {
         #expect(FeedPictures.address(nil, of: article) == nil)
     }
 
+    @Test func onlyPiecesWithAnAddressAndNoPictureAreAskedFor() throws {
+        let context = try makeContext()
+        let items = insert(3, in: context)
+        items[0].thumbnailURL = "https://a.example/0.jpg"
+        items[1].thumbnailURL = "https://a.example/1.jpg"
+        items[1].thumbnail = Data("own".utf8)
+        #expect(FeedPictures.requests(for: items) == [
+            FeedPictures.Request(itemID: items[0].id, address: "https://a.example/0.jpg"),
+        ])
+    }
+
     @Test func picturesAreStoredAFewAtATimeAndFailuresAreSilent() async throws {
         let context = try makeContext()
         let items = insert(8, in: context)
         items[0].thumbnail = Data("own".utf8)
+        let run = UUID().uuidString
         let requests = items.enumerated().map { index, item in
-            FeedPictures.Request(itemID: item.id, address: index == 1 ? "missing" : "picture\(index)")
-        } + [FeedPictures.Request(itemID: UUID(), address: "deleted")]
+            FeedPictures.Request(itemID: item.id, address: index == 1 ? "missing-\(run)" : "picture\(index)-\(run)")
+        } + [FeedPictures.Request(itemID: UUID(), address: "deleted-\(run)")]
         let log = DownloadLog()
 
         await FeedPictures.load(requests, in: context, downloader: CountingDownloader(log: log))
 
         #expect(items[0].thumbnail == Data("own".utf8))
         #expect(items[1].thumbnail == nil)
-        #expect(items[7].thumbnail == Data("picture7".utf8))
+        #expect(items[7].thumbnail == Data("picture7-\(run)".utf8))
         #expect(await log.mostAtOnce <= 3)
-        #expect(await log.addresses.count == 9)
+        // Not for the piece that has a picture, nor for the one that is gone.
+        #expect(await log.addresses.count == 7)
     }
 
-    @Test func oneRefreshLoadsALimitedNumber() async throws {
+    @Test func anAddressIsAskedOnceWhetherItWorksOrFails() async throws {
         let context = try makeContext()
-        let requests = (0..<(FeedPictures.limit + 5)).map { _ in FeedPictures.Request(itemID: UUID(), address: "p") }
+        let items = insert(4, in: context)
+        let run = UUID().uuidString
+        let requests = items.enumerated().map { index, item in
+            FeedPictures.Request(itemID: item.id, address: index < 2 ? "shared-\(run)" : "missing-\(run)")
+        }
         let log = DownloadLog()
-        await FeedPictures.load(requests, in: context, downloader: CountingDownloader(log: log))
-        #expect(await log.addresses.count == FeedPictures.limit)
+        let downloader = CountingDownloader(log: log)
+
+        await FeedPictures.load(requests, in: context, downloader: downloader)
+        await FeedPictures.load(requests, in: context, downloader: downloader)
+
+        #expect(items[0].thumbnail != nil)
+        #expect(items[1].thumbnail == items[0].thumbnail)
+        #expect(items[2].thumbnail == nil)
+        #expect(await log.addresses.count == 2)
     }
 
     @Test func aSoundFileIsNotAPicture() {

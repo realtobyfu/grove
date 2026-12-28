@@ -311,6 +311,7 @@ enum GroveIntentModelStore {
         item.status = .active
         item.updatedAt = .now
         try context.save()
+        FeedPictures.want([item], in: context)
         return GroveItemEntity(item)
     }
 
