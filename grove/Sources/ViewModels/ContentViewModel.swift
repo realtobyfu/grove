@@ -26,7 +26,7 @@ final class ContentViewModel {
     var showCaptureOverlay = false
     /// What a grove:// link asked to capture or search for. Each lasts until
     /// its card closes.
-    var capturePrefill: String?
+    var captureLink: CaptureLink?
     var searchPrefill: String?
     /// A grove:// link pointed at something this library does not hold.
     var linkNotFound = false

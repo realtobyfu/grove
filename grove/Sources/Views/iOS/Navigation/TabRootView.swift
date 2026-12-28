@@ -20,8 +20,7 @@ struct TabRootView: View {
     @State private var libraryPath = NavigationPath()
     @State private var libraryBoardID: UUID?
     @State private var libraryFilterBoardID: UUID?
-    @State private var showCaptureSheet = false
-    @State private var capturePrefillURL: String?
+    @State private var captureLink: CaptureLink?
     @State private var showSearchSheet = false
     @State private var searchInitialQuery: String?
     @State private var deepLinkedConversationID: UUID?
@@ -195,8 +194,8 @@ struct TabRootView: View {
         .onChange(of: deepLinkRouter.routeVersion) { _, _ in
             consumeDeepLinkIntentIfNeeded()
         }
-        .sheet(isPresented: $showCaptureSheet) {
-            CaptureSheetView(prefillURL: capturePrefillURL)
+        .sheet(item: $captureLink) { link in
+            CaptureSheetView(link: link)
         }
         .sheet(isPresented: $showSearchSheet) {
             MobileSearchView(initialQuery: searchInitialQuery)
@@ -326,10 +325,9 @@ struct TabRootView: View {
             selectedTab = .chat
             deepLinkedConversationID = conversationID
 
-        case .capture(let prefillURL):
+        case .capture(let link):
             selectedTab = .home
-            capturePrefillURL = prefillURL
-            showCaptureSheet = true
+            captureLink = link
 
         case .search(let query):
             selectedTab = .library

@@ -339,10 +339,10 @@ struct ContentView: View {
                 CaptureBarOverlayView(
                     isPresented: $vm.showCaptureOverlay,
                     currentBoardID: currentBoardID,
-                    prefill: viewModel.capturePrefill
+                    link: viewModel.captureLink
                 )
                 // A second link while the card is open starts it again.
-                .id(viewModel.capturePrefill)
+                .id(viewModel.captureLink)
                 .padding(.top, 80)
                 Spacer()
             }

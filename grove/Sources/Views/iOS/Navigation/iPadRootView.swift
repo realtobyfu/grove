@@ -62,8 +62,8 @@ struct iPadRootView: View {
 
     @State private var sidebarSelection: SidebarSelection? = .home
     @State private var splitViewVisibility: NavigationSplitViewVisibility = .doubleColumn
-    @State private var showCaptureSheet = false
-    @State private var capturePrefillURL: String?
+    /// Shows the capture sheet. An empty link is a plain capture.
+    @State private var captureLink: CaptureLink?
     @State private var showSearchSheet = false
     @State private var searchInitialQuery: String?
     /// A search result waiting for the search sheet to close before it opens.
@@ -256,8 +256,8 @@ struct iPadRootView: View {
                 }
             )
         }
-        .sheet(isPresented: $showCaptureSheet) {
-            CaptureSheetView(prefillURL: capturePrefillURL)
+        .sheet(item: $captureLink) { link in
+            CaptureSheetView(link: link)
         }
         .sheet(isPresented: $showSearchSheet, onDismiss: openPendingSearchResult) {
             // A result opens in the detail column, the one reader at regular
@@ -380,8 +380,7 @@ struct iPadRootView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    capturePrefillURL = nil
-                    showCaptureSheet = true
+                    captureLink = CaptureLink()
                 } label: {
                     Image(systemName: "square.and.pencil")
                 }
@@ -495,9 +494,8 @@ struct iPadRootView: View {
             sidebarSelection = .chat
             deepLinkedConversationID = conversationID
 
-        case .capture(let prefillURL):
-            capturePrefillURL = prefillURL
-            showCaptureSheet = true
+        case .capture(let link):
+            captureLink = link
 
         case .search(let query):
             sidebarSelection = .library
