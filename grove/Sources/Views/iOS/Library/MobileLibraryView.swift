@@ -69,12 +69,18 @@ struct MobileLibraryView: View {
     var body: some View {
         Group {
             if allItems.isEmpty {
-                GroveEmptyState(
-                    title: "Nothing saved yet.",
-                    detail: "Links and notes you save will be kept here.",
-                    actionTitle: "Add link or note",
-                    action: { showCaptureSheet = true }
-                )
+                VStack(alignment: .leading, spacing: 0) {
+                    // A question can come before anything is saved for it.
+                    if let onOpenQuestions {
+                        questionsRow(onOpen: onOpenQuestions)
+                    }
+                    GroveEmptyState(
+                        title: "Nothing saved yet.",
+                        detail: "Links and notes you save will be kept here.",
+                        actionTitle: "Add link or note",
+                        action: { showCaptureSheet = true }
+                    )
+                }
                 .padding(.horizontal, LayoutDimensions.contentPaddingH)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {

@@ -80,6 +80,33 @@ struct QuestionsTests {
         #expect(Set(result.map(\.title)) == ["Free", "On a board"])
     }
 
+    @Test func aBusyNewsletterLeavesRoomForTheRest() throws {
+        let context = try makeContext()
+        let issues = (0..<5).map { number in
+            let issue = makeItem("Issue \(number)", in: context)
+            issue.feedSourceID = "one"
+            issue.createdAt = Date(timeIntervalSince1970: Double(1000 + number))
+            return issue
+        }
+        let saved = makeItem("Saved", in: context)
+        saved.createdAt = Date(timeIntervalSince1970: 1)
+
+        let result = Questions.withoutQuestion(issues + [saved], limitPerNewsletter: 2)
+        #expect(result.map(\.title) == ["Issue 4", "Issue 3", "Saved"])
+    }
+
+    @Test func aGroupTakesOneIssueOfANewsletter() {
+        let ids = (0..<5).map { _ in UUID() }
+        let same: (UUID, UUID) -> Double = { _, _ in 0.9 }
+        let one = Dictionary(uniqueKeysWithValues: ids.map { ($0, "one") })
+        #expect(NearbyGroup.pick(from: ids, minScore: 0.7, sources: one, score: same).isEmpty)
+
+        let mixed = [ids[0]: "one", ids[1]: "one", ids[2]: "two"]
+        let group = NearbyGroup.pick(from: ids, minScore: 0.7, sources: mixed, score: same)
+        #expect(group.count == 4)
+        #expect(group.filter { mixed[$0] == "one" }.count == 1)
+    }
+
     @Test func aGroupIsCloseThroughoutAndStaysAwayOnceTurnedDown() {
         let ids = (0..<6).map { _ in UUID() }
         // 0, 1, 2 are close to each other. 3 is close to 2 only. 4 and 5 are a pair.

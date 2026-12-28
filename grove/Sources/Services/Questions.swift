@@ -52,9 +52,11 @@ enum Questions {
     // MARK: - Nearby
 
     /// Unread pieces that no question holds yet, newest first. The number is
-    /// limited because each is compared with every other one.
-    static func withoutQuestion(_ items: [Item], limit: Int = 200) -> [Item] {
-        Array(
+    /// limited because each is compared with every other one, and per
+    /// newsletter so that a busy one leaves room for the rest.
+    static func withoutQuestion(_ items: [Item], limit: Int = 200, limitPerNewsletter: Int = 20) -> [Item] {
+        var issues: [String: Int] = [:]
+        return Array(
             items
                 .filter {
                     $0.type != .note && ($0.status == .active || $0.status == .inbox)
@@ -65,6 +67,11 @@ enum Questions {
                         && !$0.boards.contains(where: \.isQuestion)
                 }
                 .sorted { $0.createdAt > $1.createdAt }
+                .filter {
+                    guard let source = $0.feedSourceID else { return true }
+                    issues[source, default: 0] += 1
+                    return issues[source, default: 0] <= limitPerNewsletter
+                }
                 .prefix(limit)
         )
     }
@@ -75,11 +82,14 @@ enum Questions {
 
     /// Unread pieces that seem to belong together, found on the device.
     static func nearby(among items: [Item]) async -> [UUID] {
-        let candidates = withoutQuestion(items).map(\.id)
-        guard candidates.count >= 3 else { return [] }
+        let waiting = withoutQuestion(items)
+        guard waiting.count >= 3 else { return [] }
+        let candidates = waiting.map(\.id)
+        var sources: [UUID: String] = [:]
+        for item in waiting { sources[item.id] = item.feedSourceID }
         await EmbeddingIndexService.shared.indexItems(items.map(EmbeddingIndexService.snapshot))
         return await EmbeddingIndexService.shared.closestGroup(
-            among: candidates, minScore: minScore, dismissed: dismissedGroups()
+            among: candidates, minScore: minScore, dismissed: dismissedGroups(), sources: sources
         )
     }
 

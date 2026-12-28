@@ -113,10 +113,10 @@ actor EmbeddingIndexService {
     }
 
     /// Pieces that are all close to each other. See `NearbyGroup`.
-    func closestGroup(among ids: [UUID], minScore: Double, dismissed: [Set<UUID>]) -> [UUID] {
+    func closestGroup(among ids: [UUID], minScore: Double, dismissed: [Set<UUID>], sources: [UUID: String]) -> [UUID] {
         loadIfNeeded()
         let known = ids.filter { entries[$0] != nil }
-        return NearbyGroup.pick(from: known, minScore: minScore, dismissed: dismissed) { a, b in
+        return NearbyGroup.pick(from: known, minScore: minScore, dismissed: dismissed, sources: sources) { a, b in
             guard let first = entries[a], let second = entries[b], first.language == second.language else { return 0 }
             return Self.cosineSimilarity(first.vector, second.vector)
         }

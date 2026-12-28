@@ -6,11 +6,15 @@ enum NearbyGroup {
     /// close to every other one, so a chain of loosely linked pieces does not
     /// count. A group the user turned down stays away, and so does one that
     /// shares more than half of its pieces with it.
+    ///
+    /// `sources` names the newsletter a piece came from. A group takes one
+    /// issue of each at most: they are close because one person wrote them.
     static func pick(
         from ids: [UUID],
         limit: Int = 4,
         minScore: Double,
         dismissed: [Set<UUID>] = [],
+        sources: [UUID: String] = [:],
         score: (UUID, UUID) -> Double
     ) -> [UUID] {
         guard ids.count >= 3, limit >= 3 else { return [] }
@@ -18,6 +22,7 @@ enum NearbyGroup {
         var scores = Array(repeating: Array(repeating: 0.0, count: ids.count), count: ids.count)
         for a in ids.indices {
             for b in ids.indices where b > a {
+                if let source = sources[ids[a]], source == sources[ids[b]] { continue }
                 let value = score(ids[a], ids[b])
                 scores[a][b] = value
                 scores[b][a] = value

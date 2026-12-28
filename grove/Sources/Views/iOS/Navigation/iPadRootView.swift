@@ -184,17 +184,10 @@ struct iPadRootView: View {
                 showItemReader(for: item)
             }
         }
+        // The route alone decides what the sidebar shows. The router's tab is
+        // for the iPhone: a board is a page of its own here, not in Library.
         .onChange(of: deepLinkRouter.routeVersion) { _, _ in
             consumeDeepLinkIntentIfNeeded()
-        }
-        .onChange(of: deepLinkRouter.selectedTab) { _, newTab in
-            guard let newTab else { return }
-            switch newTab {
-            case .home: sidebarSelection = .home
-            case .library: sidebarSelection = .library
-            case .newsletters: sidebarSelection = .newsletters
-            case .chat: sidebarSelection = .chat
-            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .groveNewBoardSuggestion)) { notification in
             guard let result = BoardSuggestionMetadata.decision(from: notification) else { return }
@@ -503,6 +496,8 @@ struct iPadRootView: View {
             openItemInPreferredContext(item)
 
         case .board(let boardID):
+            // Already selected, with a piece open on top: go back to the board.
+            if sidebarSelection == .board(boardID) { detailPath = NavigationPath() }
             sidebarSelection = .board(boardID)
 
         case .chat(let conversationID):
