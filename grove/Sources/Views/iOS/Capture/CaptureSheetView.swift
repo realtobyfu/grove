@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 /// Capture sheet for iOS — URL/text entry with paste and board picker.
-/// Presented from Library's add menu or the capture deep link.
+/// Presented from Today's and Library's add buttons or the capture deep link.
 struct CaptureSheetView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss

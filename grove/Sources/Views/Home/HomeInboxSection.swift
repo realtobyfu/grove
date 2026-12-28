@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The inbox on Today: one line until it is asked for.
+/// The last line of Today on the Mac: what waits in the inbox, and a way to
+/// add to it. The field itself is the floating Capture card (⌘N).
 struct HomeInboxSection: View {
     @Binding var selectedItem: Item?
     @Binding var openedItem: Item?
@@ -8,12 +9,27 @@ struct HomeInboxSection: View {
     @Binding var isExpanded: Bool
 
     var body: some View {
-        if inboxCount > 0 {
-            VStack(alignment: .leading, spacing: Spacing.md) {
-                InboxLine(count: inboxCount, isExpanded: $isExpanded)
-                if isExpanded {
-                    InboxTriageView(selectedItem: $selectedItem, openedItem: $openedItem, isEmbedded: true)
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            HStack(spacing: Spacing.xxl) {
+                if inboxCount > 0 {
+                    InboxLine(count: inboxCount, isExpanded: $isExpanded)
+                    Spacer(minLength: 0)
                 }
+                Button {
+                    NotificationCenter.default.post(name: .groveCaptureBar, object: nil)
+                } label: {
+                    Text("Add")
+                        .font(.groveBody)
+                        .foregroundStyle(Color.textSecondary)
+                        .frame(minWidth: 44, minHeight: 44, alignment: inboxCount > 0 ? .trailing : .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Add a link or note (⌘N)")
+                .accessibilityLabel("Add a link or note")
+            }
+            if isExpanded, inboxCount > 0 {
+                InboxTriageView(selectedItem: $selectedItem, openedItem: $openedItem, isEmbedded: true)
             }
         }
     }

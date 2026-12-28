@@ -23,12 +23,7 @@ struct HomeView: View {
                     selectedItem = item
                     openedItem = item
                 }
-                .padding(.bottom, 56)
-
-                // What is captured lands in the inbox, so the two sit together.
-                CaptureBarView()
-                    .padding(.horizontal, -Spacing.lg)
-                    .padding(.bottom, Spacing.sm)
+                .padding(.bottom, 40)
 
                 HomeInboxSection(
                     selectedItem: $selectedItem,

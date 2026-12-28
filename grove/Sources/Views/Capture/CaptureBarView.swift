@@ -145,7 +145,7 @@ private struct CaptureConfirmationChip: View {
 
 // MARK: - CaptureBarView
 
-/// The one capture bar. `.inline` is the field on Today and board pages;
+/// The one capture bar. `.inline` is the field on board pages;
 /// `.overlay` is the floating ⌘N card, which focuses itself on appear and
 /// closes after each action.
 struct CaptureBarView: View {

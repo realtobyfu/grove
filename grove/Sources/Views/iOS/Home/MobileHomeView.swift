@@ -1,8 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// iOS Today screen — the desk, capture, then the inbox.
+/// iOS Today screen — the desk, then the inbox.
 struct MobileHomeView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Item.createdAt, order: .reverse) private var allItemsByDate: [Item]
@@ -10,6 +11,7 @@ struct MobileHomeView: View {
 
     @Environment(iPadReaderCoordinator.self) private var readerCoordinator: iPadReaderCoordinator?
     @State private var isInboxExpanded = false
+    @State private var showCaptureSheet = false
     @State private var itemToAssign: Item?
     /// A desk piece pushed onto this stack, where no pane is there to open it in.
     @State private var deskItem: Item?
@@ -37,19 +39,6 @@ struct MobileHomeView: View {
             .listSectionSeparator(.hidden)
             .listRowBackground(Color.bgPrimary)
 
-            Section {
-                InlineCaptureBar()
-                    .listRowInsets(EdgeInsets(
-                        top: Spacing.sm,
-                        leading: LayoutDimensions.contentPaddingH,
-                        bottom: Spacing.sm,
-                        trailing: LayoutDimensions.contentPaddingH
-                    ))
-            }
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
-            .listRowBackground(Color.bgPrimary)
-
             inboxSection
         }
         .listStyle(.plain)
@@ -63,6 +52,15 @@ struct MobileHomeView: View {
             MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
         }
         .toolbar {
+            // The iPad's sidebar has its own Capture button.
+            if horizontalSizeClass == .compact {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showCaptureSheet = true } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Add a link or note")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     // The root view owns the one search sheet.
@@ -73,6 +71,9 @@ struct MobileHomeView: View {
                 .accessibilityLabel("Search")
                 .keyboardShortcut("f", modifiers: .command)
             }
+        }
+        .sheet(isPresented: $showCaptureSheet) {
+            CaptureSheetView()
         }
         .sheet(item: $itemToAssign) { item in
             boardPickerSheet(for: item)
