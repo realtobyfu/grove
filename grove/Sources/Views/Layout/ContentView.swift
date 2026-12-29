@@ -76,8 +76,9 @@ struct ContentView: View {
     @Query private var allItemsForOnboarding: [Item]
     @Query private var allConversationsForOnboarding: [Conversation]
     @State private var viewModel = ContentViewModel()
-    /// Here and not in the sidebar, which can be hidden when ⌘⇧B is pressed.
-    @State private var showNewBoardSheet = false
+    /// How far the page moves down for the line Add opened.
+    @State private var addLineHeight: CGFloat = 0
+    @State private var isShowingSearchResults = false
     #if os(macOS)
     @State private var window: NSWindow? = nil
     @State private var isFullScreen = false
@@ -122,14 +123,7 @@ struct ContentView: View {
         @Bindable var vm = viewModel
         layout(sidebarSelection: $vm.selection)
         .frame(minWidth: 900, minHeight: 600)
-        .onReceive(NotificationCenter.default.publisher(for: .groveNewBoard)) { _ in
-            showNewBoardSheet = true
-        }
-        .sheet(isPresented: $showNewBoardSheet) {
-            BoardEditorSheet { title, icon, color in
-                BoardViewModel(modelContext: modelContext).createBoard(title: title, icon: icon, color: color)
-            }
-        }
+        .modifier(NewBoardSheet())
         #if os(macOS)
         .background {
             HostWindowReader { resolved in
@@ -222,6 +216,7 @@ struct ContentView: View {
                     SidebarView(
                         selection: sidebarSelection,
                         barHeight: barHeight,
+                        leadingInset: isFullScreen ? Spacing.sm : WindowChrome.windowButtonsInset,
                         onHide: { viewModel.toggleSidebar() }
                     )
                     .frame(width: sidebarWidth)
@@ -241,7 +236,7 @@ struct ContentView: View {
         let clearsWindowButtons = !viewModel.isSidebarShown && !isFullScreen
         return WindowChrome(
             height: barHeight,
-            leadingInset: clearsWindowButtons ? 76 : Spacing.sm,
+            leadingInset: clearsWindowButtons ? WindowChrome.windowButtonsInset : Spacing.sm,
             isSidebarShown: viewModel.isSidebarShown,
             isItemOpen: viewModel.openedItem != nil,
             isChatShown: viewModel.rightRailMode == .dialectics,
@@ -262,10 +257,11 @@ struct ContentView: View {
     private var detailZStack: some View {
         ZStack {
             mainContentArea
-            searchOverlay
-            captureOverlay
+            passageOverlay
             onboardingOverlay
         }
+        // Results would hide the page that was just chosen.
+        .onChange(of: viewModel.selection) { viewModel.showSearch = false }
     }
 
     private var mainContentArea: some View {
@@ -275,8 +271,23 @@ struct ContentView: View {
                     // The reader and the PDF pane carry the window's controls
                     // in their own row.
                     if !isReadingSurface { WindowBar() }
-                    detailContent
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if isReadingSurface {
+                        // Over the text, so the reader's own row stays put.
+                        ZStack(alignment: .top) {
+                            detailContent
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            pageLine.belowWindowBar()
+                        }
+                    } else {
+                        ZStack(alignment: .top) {
+                            detailContent
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .padding(.top, pageLineHeight)
+                                .accessibilityHidden(isShowingSearchResults)
+                            pageLine
+                        }
+                        .clipped()
+                    }
                 }
 
                 sidePanel(availableWidth: geo.size.width)
@@ -284,47 +295,57 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Overlays
+    // MARK: - Add and Search
 
+    private var isAddLineShown: Bool {
+        viewModel.showCaptureOverlay && viewModel.captureLink?.passage == nil
+    }
+
+    private var pageLineHeight: CGFloat {
+        if viewModel.showSearch { return PageLine<EmptyView>.height }
+        return isAddLineShown ? max(addLineHeight, PageLine<EmptyView>.height) : 0
+    }
+
+    /// Search or Add, at the top of the page. Only one is open at a time.
     @ViewBuilder
-    private var searchOverlay: some View {
+    private var pageLine: some View {
+        @Bindable var vm = viewModel
         if viewModel.showSearch {
-            Color.black.opacity(0.2)
-                .ignoresSafeArea()
-                .onTapGesture {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        viewModel.showSearch = false
-                    }
-                }
-
-            VStack {
-                @Bindable var vm = viewModel
-                SearchOverlayView(
-                    isPresented: $vm.showSearch,
-                    initialQuery: viewModel.searchPrefill,
-                    scopeBoard: searchScopeBoard,
-                    onSelectItem: { item in
-                        viewModel.selectedItem = item
-                        viewModel.openedItem = item
-                    },
-                    onSelectBoard: { board in
-                        viewModel.selection = .board(board.id)
-                    },
-                    onSelectTag: { _ in }
-                )
-                // A second search link while this is open searches again.
-                .id(viewModel.searchPrefill)
-                .padding(.top, Spacing.md)
-                .belowWindowBar()
-                Spacer()
-            }
-            .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+            SearchOverlayView(
+                isPresented: $vm.showSearch,
+                isShowingResults: $isShowingSearchResults,
+                initialQuery: viewModel.searchPrefill,
+                scopeBoard: searchScopeBoard,
+                onSelectItem: { item in
+                    viewModel.selectedItem = item
+                    viewModel.openedItem = item
+                },
+                onSelectBoard: { board in
+                    viewModel.selection = .board(board.id)
+                },
+                onSelectTag: { _ in }
+            )
+            // A second search link while this is open searches again.
+            .id(viewModel.searchPrefill)
+            .transition(.opacity)
+        } else if isAddLineShown {
+            CaptureBarOverlayView(
+                isPresented: $vm.showCaptureOverlay,
+                hasDraft: $vm.captureHasDraft,
+                currentBoardID: currentBoardID,
+                link: viewModel.captureLink
+            )
+            // A second link while the line is open starts it again.
+            .id(viewModel.captureLink)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { addLineHeight = $0 }
+            .transition(.opacity)
         }
     }
 
+    /// A passage sent from a browser, to look over before it is saved.
     @ViewBuilder
-    private var captureOverlay: some View {
-        if viewModel.showCaptureOverlay {
+    private var passageOverlay: some View {
+        if viewModel.showCaptureOverlay, !isAddLineShown {
             Color.black.opacity(0.2)
                 .ignoresSafeArea()
                 .onTapGesture {
@@ -342,7 +363,6 @@ struct ContentView: View {
                     currentBoardID: currentBoardID,
                     link: viewModel.captureLink
                 )
-                // A second link while the card is open starts it again.
                 .id(viewModel.captureLink)
                 .padding(.top, 80)
                 Spacer()
@@ -555,5 +575,24 @@ struct PlaceholderView: View {
                 .foregroundStyle(Color.textSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// ⌘⇧B. Here and not in the sidebar, which can be hidden when it is pressed.
+/// A modifier of its own: `ContentView.body` is as long as the compiler takes.
+private struct NewBoardSheet: ViewModifier {
+    @Environment(\.modelContext) private var modelContext
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .groveNewBoard)) { _ in
+                isShown = true
+            }
+            .sheet(isPresented: $isShown) {
+                BoardEditorSheet { title, icon, color in
+                    BoardViewModel(modelContext: modelContext).createBoard(title: title, icon: icon, color: color)
+                }
+            }
     }
 }

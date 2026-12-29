@@ -146,8 +146,8 @@ private struct CaptureConfirmationChip: View {
 // MARK: - CaptureBarView
 
 /// The one capture bar. `.inline` is the field on board pages;
-/// `.overlay` is the floating ⌘N card, which focuses itself on appear and
-/// closes after each action.
+/// `.overlay` is the line ⌘N opens at the top of the page, which focuses
+/// itself on appear and closes after each action.
 struct CaptureBarView: View {
     enum Presentation {
         case inline
@@ -241,6 +241,10 @@ struct CaptureBarView: View {
             .onAppear {
                 if isOverlay { isFocused = true }
             }
+            .onChange(of: isFocused) { _, focused in
+                // A click elsewhere puts an empty line away.
+                if isOverlay, !focused, !hasWords, !showConfirmation, !showBoardSuggestion { closeOverlay() }
+            }
             #if os(macOS)
             .onExitCommand(perform: isOverlay ? { closeOverlay() } : nil)
             #endif
@@ -270,25 +274,44 @@ struct CaptureBarView: View {
                     .padding(.top, Spacing.xs)
             }
         case .overlay:
-            VStack(spacing: 0) {
-                inputRow
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.vertical, Spacing.md)
+            VStack(alignment: .leading, spacing: 0) {
+                PageLine(
+                    prompt: "Paste a link or write a note",
+                    text: $inputText,
+                    isFocused: $isFocused,
+                    onSubmit: { capture() },
+                    onClose: { closeOverlay() }
+                ) {
+                    if showConfirmation {
+                        confirmationChip
+                    } else if hasWords {
+                        Text(destination)
+                            .font(.groveMeta)
+                            .foregroundStyle(Color.textTertiary)
+                            .lineLimit(1)
+                        Button("Save") { capture() }
+                            .buttonStyle(.grove(.primary, size: .compact))
+                    }
+                }
 
-                suggestionBanner
-                    .padding(.vertical, Spacing.xs)
+                if showBoardSuggestion {
+                    suggestionBanner
+                        .padding(.vertical, Spacing.xs)
+                }
             }
-            .frame(width: 600)
-            .background(Color.bgCard)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.card))
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.card)
-                    .stroke(Color.borderPrimary, lineWidth: 1)
-            )
-            // The one shadow: this card floats over content.
-            .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
-            .overlay { confirmationChip }
+            .background(Color.bgPrimary)
         }
+    }
+
+    private var hasWords: Bool {
+        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// What Save makes of the words, and the board it goes to if one is open.
+    private var destination: String {
+        let kind = isURL ? "Link" : "Note"
+        guard let board = boards.first(where: { $0.id == currentBoardID }) else { return kind }
+        return "\(kind) in \(board.title)"
     }
 
     private var inputRow: some View {
@@ -479,8 +502,7 @@ struct CaptureBarView: View {
 
 // MARK: - Capture Bar Overlay
 
-/// The floating ⌘N capture card: `CaptureBarView` in its overlay presentation,
-/// or `PassageCaptureCard` when a link brought a passage.
+/// What ⌘N opens: `CaptureBarView` as a line at the top of the page, or `PassageCaptureCard` when a link brought a passage.
 struct CaptureBarOverlayView: View {
     @Binding var isPresented: Bool
     @Binding var hasDraft: Bool

@@ -1,10 +1,14 @@
 import SwiftUI
 import SwiftData
 
+/// ⌘F: a line at the top of the page. The page stays in view until there are
+/// words to look for; then the results take its place.
 struct SearchOverlayView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var isPresented: Bool
+    /// Whether the results cover the page.
+    @Binding var isShowingResults: Bool
     @State private var viewModel: SearchViewModel?
     @State private var selectedIndex = 0
     @State private var hoveredIndex: Int?
@@ -56,35 +60,26 @@ struct SearchOverlayView: View {
 
     private var queryPlaceholder: String {
         if let scopeBoard {
-            return "Search in \(scopeBoard.title)…"
+            return "Search in \(scopeBoard.title)"
         }
-        return "Search Grove…"
+        return "Search titles, notes and highlights"
     }
 
     var body: some View {
         VStack(spacing: 0) {
             queryField
-            Rectangle()
-                .fill(Color.borderPrimary)
-                .frame(height: 1)
-
-            overlayContent
-
-            Rectangle()
-                .fill(Color.borderPrimary)
-                .frame(height: 1)
-            keyHints
+            if hasQuery {
+                overlayContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(Color.bgPrimary)
+            }
         }
-        .frame(width: 640)
-        .frame(maxHeight: 520)
-        .background(Color.bgCard)
-        .clipShape(.rect(cornerRadius: Radius.card))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.card)
-                .stroke(Color.borderPrimary, lineWidth: 1)
+        .onChange(of: hasQuery) { _, shows in isShowingResults = shows }
+        .onDisappear { isShowingResults = false }
+        .onChange(of: isQueryFieldFocused) { _, focused in
+            // A click elsewhere puts an empty line away.
+            if !focused, !hasQuery { isPresented = false }
         }
-        // One soft shadow: the card floats above the window.
-        .shadow(color: .black.opacity(0.12), radius: Spacing.lg, y: Spacing.xs)
         .onAppear {
             let vm = SearchViewModel(modelContext: modelContext)
             vm.scopeBoard = scopeBoard
@@ -127,78 +122,27 @@ struct SearchOverlayView: View {
 
     // MARK: - Query Field
 
-    private var queryField: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.md) {
-            Image(systemName: "magnifyingglass")
-                .font(.groveBodyLarge)
-                .foregroundStyle(Color.textMuted)
+    private var hasQuery: Bool {
+        !(viewModel?.query ?? "").isEmpty
+    }
 
-            TextField(
-                "",
-                text: queryBinding,
-                prompt: Text(queryPlaceholder)
-                    .font(.groveItemTitle)
-                    .foregroundStyle(Color.textMuted)
-            )
-            .textFieldStyle(.plain)
-            .font(.groveItemTitle)
-            .foregroundStyle(Color.textPrimary)
-            .focused($isQueryFieldFocused)
-            .onSubmit {
+    private var queryField: some View {
+        PageLine(
+            prompt: queryPlaceholder,
+            text: queryBinding,
+            isFocused: $isQueryFieldFocused,
+            onSubmit: {
                 viewModel?.flushPendingSearch()
                 selectCurrentResult()
-            }
-
+            },
+            onClose: { isPresented = false }
+        ) {
             if let vm = viewModel, vm.isSearching {
                 ProgressView()
                     .controlSize(.small)
                     .tint(Color.textMuted)
             }
-
-            if let vm = viewModel, !vm.query.isEmpty {
-                Button {
-                    vm.clearSearch()
-                    selectedIndex = 0
-                    isQueryFieldFocused = true
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.groveMeta)
-                        .foregroundStyle(Color.textMuted)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-                .accessibilityHint("Clears the current search query.")
-            }
-
-            scopeLabel
-
-            Button {
-                isPresented = false
-            } label: {
-                keycap("esc")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close search")
-            .accessibilityHint("Dismisses the search overlay.")
         }
-        .padding(.horizontal, Spacing.xl)
-        .padding(.vertical, Spacing.lg)
-    }
-
-    /// Where the search looks. Fixed by the presenting context (a board, or
-    /// everything), so it reads as a label; ink when narrowed to a board.
-    private var scopeLabel: some View {
-        Text(scopeBoard?.title ?? "All")
-            .font(.groveMeta)
-            .lineLimit(1)
-            .foregroundStyle(scopeBoard == nil ? Color.textSecondary : Color.textPrimary)
-            .padding(.horizontal, Spacing.sm)
-            .padding(.vertical, Spacing.xs)
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.control)
-                    .stroke(Color.borderInput, lineWidth: 1)
-            }
-            .accessibilityLabel(scopeBoard.map { "Searching in \($0.title)" } ?? "Searching all of Grove")
     }
 
     private var queryBinding: Binding<String> {
@@ -216,9 +160,7 @@ struct SearchOverlayView: View {
     @ViewBuilder
     private var overlayContent: some View {
         if let vm = viewModel {
-            if vm.query.isEmpty {
-                quietLine("Search titles, notes, highlights and reflections.")
-            } else if !vm.hasAnyResults {
+            if !vm.hasAnyResults {
                 quietLine(vm.isSearching ? "Searching…" : noMatchesLine(query: vm.query))
             } else {
                 resultsList(vm: vm)
@@ -237,7 +179,7 @@ struct SearchOverlayView: View {
             .font(.groveGhostText)
             .foregroundStyle(Color.textMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Spacing.xl)
+            .padding(.horizontal, LayoutDimensions.contentPaddingH)
             .padding(.vertical, Spacing.lg)
     }
 
@@ -284,7 +226,8 @@ struct SearchOverlayView: View {
                         }
                     }
                 }
-                .padding(.horizontal, Spacing.sm)
+                // Rows are inset by `md`, so their words start with the query's.
+                .padding(.horizontal, LayoutDimensions.contentPaddingH - Spacing.md)
                 .padding(.vertical, Spacing.md)
             }
             .scrollIndicators(.hidden)
@@ -378,40 +321,6 @@ struct SearchOverlayView: View {
         case .board:
             result.board?.icon ?? "folder"
         }
-    }
-
-    // MARK: - Key Hints
-
-    private var keyHints: some View {
-        HStack(spacing: Spacing.lg) {
-            keyHint(key: "↑↓", label: "move")
-            keyHint(key: "return", label: "open")
-            keyHint(key: "esc", label: "close")
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Spacing.xl)
-        .padding(.vertical, Spacing.sm)
-    }
-
-    private func keyHint(key: String, label: String) -> some View {
-        HStack(spacing: Spacing.xsm) {
-            keycap(key)
-            Text(label)
-                .font(.groveMeta)
-                .foregroundStyle(Color.textMuted)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func keycap(_ label: String) -> some View {
-        Text(label)
-            .font(.groveMeta)
-            .foregroundStyle(Color.textMuted)
-            .padding(.horizontal, Spacing.xsm)
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.tag)
-                    .stroke(Color.borderInput, lineWidth: 1)
-            }
     }
 
     // MARK: - Navigation

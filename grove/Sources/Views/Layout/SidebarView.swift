@@ -8,6 +8,8 @@ struct SidebarView: View {
     @Binding var selection: SidebarItem?
     /// The window's top row, shared with the window buttons.
     var barHeight: CGFloat = WindowChrome.defaultHeight
+    /// Room for the window buttons.
+    var leadingInset: CGFloat = WindowChrome.windowButtonsInset
     var onHide: (@MainActor () -> Void)? = nil
     @Environment(\.modelContext) private var modelContext
     @Query private var allItems: [Item]
@@ -43,12 +45,12 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Spacer(minLength: 0)
                 if let onHide {
-                    BarIcon("Hide Sidebar", systemImage: "sidebar.leading", action: onHide)
+                    SidebarButton(isShown: true, action: onHide)
                 }
+                Spacer(minLength: 0)
             }
-            .padding(.trailing, Spacing.sm)
+            .padding(.leading, leadingInset)
             .frame(height: barHeight)
 
             ScrollView {

@@ -20,6 +20,8 @@ struct WindowChrome {
 
     /// Used until the title bar has been measured, and in full screen.
     static let defaultHeight: CGFloat = 32
+    /// Where the row starts when the window buttons stand at its left end.
+    static let windowButtonsInset: CGFloat = 76
 }
 
 private struct WindowChromeKey: EnvironmentKey {
@@ -59,7 +61,7 @@ struct WindowBarLeading: View {
         if let chrome {
             HStack(spacing: Spacing.xs) {
                 if !chrome.isSidebarShown {
-                    BarIcon("Show Sidebar", systemImage: "sidebar.leading", action: chrome.toggleSidebar)
+                    SidebarButton(isShown: false, action: chrome.toggleSidebar)
                 }
                 if chrome.isItemOpen {
                     BarIcon("Back", systemImage: "chevron.left", action: chrome.goBack)
@@ -114,14 +116,59 @@ struct BarIcon: View {
     }
 }
 
+/// Shows and hides the sidebar. It keeps one place beside the window buttons,
+/// so it is under the pointer again after a click.
+struct SidebarButton: View {
+    let isShown: Bool
+    let action: @MainActor () -> Void
+
+    private var title: String { isShown ? "Hide Sidebar" : "Show Sidebar" }
+
+    var body: some View {
+        Button(action: action) {
+            ContentsMark()
+                .stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .frame(width: 14, height: 9)
+                .modifier(BarIconSurface())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
+/// Grove's own mark for the sidebar: three uneven lines, a list of contents.
+private struct ContentsMark: Shape {
+    private static let lengths: [CGFloat] = [1, 0.55, 0.8]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for (index, length) in Self.lengths.enumerated() {
+            let y = rect.minY + rect.height * CGFloat(index) / 2
+            path.move(to: CGPoint(x: rect.minX, y: y))
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * length, y: y))
+        }
+        return path
+    }
+}
+
 /// The look of `BarIcon`, also for the label of a menu.
 struct BarIconLabel: View {
     let systemImage: String
-    @State private var isHovering = false
 
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: 13, weight: .medium))
+            .modifier(BarIconSurface())
+    }
+}
+
+/// Ink, size and wash of everything in the top row.
+private struct BarIconSurface: ViewModifier {
+    @State private var isHovering = false
+
+    func body(content: Content) -> some View {
+        content
             .foregroundStyle(isHovering ? Color.textPrimary : Color.textSecondary)
             #if os(iOS)
             .frame(width: LayoutDimensions.minTouchTarget, height: LayoutDimensions.minTouchTarget)
@@ -194,6 +241,41 @@ extension View {
     /// bar, where a drag moves the window and a double click zooms it.
     func belowWindowBar() -> some View {
         modifier(BelowWindowBar())
+    }
+}
+
+/// The line that Add and Search open at the top of a page. It has no box and
+/// no shadow: the page moves down for it, so it never covers a title, and its
+/// words start where the title does.
+struct PageLine<Accessory: View>: View {
+    static var height: CGFloat { 56 }
+
+    let prompt: String
+    @Binding var text: String
+    var isFocused: FocusState<Bool>.Binding
+    let onSubmit: @MainActor () -> Void
+    let onClose: @MainActor () -> Void
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        HStack(spacing: Spacing.md) {
+            TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Color.textMuted))
+                .textFieldStyle(.plain)
+                .font(.groveItemTitle)
+                .foregroundStyle(Color.textPrimary)
+                .focused(isFocused)
+                .onSubmit(onSubmit)
+                .accessibilityLabel(prompt)
+            accessory
+            BarIcon("Close", systemImage: "xmark", action: onClose)
+        }
+        .padding(.leading, LayoutDimensions.contentPaddingH)
+        .padding(.trailing, Spacing.sm)
+        .frame(height: Self.height)
+        .background(Color.bgPrimary)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.borderPrimary).frame(height: 1)
+        }
     }
 }
 
