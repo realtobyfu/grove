@@ -25,9 +25,10 @@ let widget: Target = .target(
         ],
     ]),
     buildableFolders: [
+        // Its own copies of the fonts: a folder inside one that another target
+        // builds, such as grove/Resources/Fonts, reaches only that target.
         "grove/Widget",
-        "grove/Sources/WidgetShared",
-        "grove/Resources/Fonts",
+        "grove/WidgetShared",
     ],
     entitlements: .file(path: "grove/widget-extension.entitlements"),
     dependencies: [],
@@ -105,6 +106,7 @@ let project = Project(
             ]),
             buildableFolders: [
                 "grove/Sources",
+                "grove/WidgetShared",
                 "grove/Resources",
             ],
             entitlements: .file(path: "grove/grove-ios.entitlements"),
@@ -145,6 +147,7 @@ let project = Project(
             ]),
             buildableFolders: [
                 "grove/Sources",
+                "grove/WidgetShared",
                 "grove/ShareExtension",
                 "grove/Resources",
             ],
@@ -190,6 +193,7 @@ let project = Project(
             ]),
             buildableFolders: [
                 "grove/Sources",
+                "grove/WidgetShared",
                 "grove/Resources",
             ],
             entitlements: .file(path: "grove/grove.entitlements"),
@@ -229,6 +233,7 @@ let project = Project(
             ]),
             buildableFolders: [
                 "grove/Sources",
+                "grove/WidgetShared",
                 "grove/Resources",
             ],
             entitlements: .file(path: "grove/groveDemo.entitlements"),
