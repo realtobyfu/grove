@@ -34,6 +34,8 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | "Show your own notes beside the text" | While reading, up to three of your earlier notes beside the paragraph they are close to | Compiled on a Mac, 432 tests passed, iOS build succeeded (`5422226`). Not yet seen on screen |
 | "Feed pictures, and why a nearby piece is near" | A followed piece keeps its picture once it is kept or shown, not on arrival. After a finish, each unread close piece shows the passage that is closest | Compiled on a Mac, 432 tests passed, iOS build succeeded (`5422226`). Not yet seen on screen |
 | "Flat window, one title, sheets on Today" | The Mac window without Liquid Glass: Grove draws one top row with plain icons, and each page has one title and one "…" menu. The details panel and the capture bar no longer open by themselves. Today hangs each piece as a sheet as long as what is left to read. Grove's own fonts load on the Mac; before, it showed Helvetica | Layout and text logic run on Linux; the rest syntax only |
+| "Open Add and Search as a line on the page" | Add and Search are a line at the top of the page, which moves down for it, instead of floating cards | Compiled and tested on a Mac, 436 tests passed. Seen on screen with sample content |
+| "Find words in a PDF" | ⌘F looks in the open document, also across line breaks and split words; before, it searched the library. On iPad, the pages a piece opens in are registered inside the navigation stack | Find logic run on Linux, the rest syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 

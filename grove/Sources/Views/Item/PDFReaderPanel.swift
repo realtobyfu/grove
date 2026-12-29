@@ -46,6 +46,10 @@ struct PDFReaderPanel: View {
     /// from what is already persisted.
     @State private var lastSavedProgress: Double = -1
     @State private var finishing: Item?
+    @State private var isFinding = false
+    @State private var findRequest = PDFFind.Request()
+    @State private var findPosition = (current: 0, total: 0)
+    @FocusState private var isFindFocused: Bool
     /// Hides the blank paper around the text. App-wide: whoever wants bigger
     /// type in one paper wants it in the next.
     @AppStorage("grove.pdf.trimsMargins") private var trimsMargins = false
@@ -72,12 +76,82 @@ struct PDFReaderPanel: View {
         VStack(spacing: 0) {
             if chrome != nil { windowRow } else { navBar }
             Divider()
+            if isFinding { findRow }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.bgPrimary)
-        .task(id: item.id) { await load() }
+        .background { findShortcut }
+        .task(id: item.id) {
+            closeFind()
+            await load()
+        }
         .finishReadingSheet(item: $finishing, onOpenItem: onOpenItem)
+    }
+
+    // MARK: - Find
+
+    /// ⌘F looks in the document that is open. Elsewhere it searches the library.
+    private var findShortcut: some View {
+        Button("Find in Document") { openFind() }
+            .keyboardShortcut("f", modifiers: .command)
+            .disabled(pageCount == 0)
+            .opacity(0)
+            .accessibilityHidden(true)
+    }
+
+    private var findRow: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Spacing.sm) {
+                TextField("Find in this document", text: $findRequest.query)
+                    .textFieldStyle(.plain)
+                    .font(.groveBody)
+                    .foregroundStyle(Color.textPrimary)
+                    .focused($isFindFocused)
+                    .autocorrectionDisabled()
+                    .onSubmit {
+                        findRequest.step += 1
+                        isFindFocused = true
+                    }
+                    #if os(macOS)
+                    .onExitCommand { closeFind() }
+                    #else
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.search)
+                    #endif
+
+                if !findRequest.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("\(findPosition.current) / \(findPosition.total)")
+                        .font(.groveMeta)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.textTertiary)
+                        .fixedSize()
+                        .accessibilityLabel("Match \(findPosition.current) of \(findPosition.total)")
+                }
+                BarIcon("Previous Match", systemImage: "chevron.up") { findRequest.step -= 1 }
+                    .disabled(findPosition.total == 0)
+                BarIcon("Next Match", systemImage: "chevron.down") { findRequest.step += 1 }
+                    .disabled(findPosition.total == 0)
+                BarIcon("Close Find", systemImage: "xmark") { closeFind() }
+            }
+            .padding(.leading, Spacing.lg)
+            .padding(.trailing, Spacing.sm)
+            .padding(.vertical, Spacing.xs)
+            Divider()
+        }
+        .onAppear { isFindFocused = true }
+    }
+
+    private func openFind() {
+        guard pageCount > 0 else { return }
+        isFinding = true
+        isFindFocused = true
+    }
+
+    private func closeFind() {
+        isFinding = false
+        findRequest = PDFFind.Request()
+        findPosition = (0, 0)
     }
 
     // MARK: - Nav Bar
@@ -101,6 +175,8 @@ struct PDFReaderPanel: View {
                 PageMenu {
                     DeskMenuItems(item: item) { finishing = item }
                     Section {
+                        Button("Find\u{2026}", systemImage: "magnifyingglass") { openFind() }
+                            .disabled(pageCount == 0)
                         Toggle("Trim Page Margins", isOn: $trimsMargins)
                             .disabled(pageCount == 0)
                         if sourceURL != nil {
@@ -160,6 +236,8 @@ struct PDFReaderPanel: View {
                     .monospacedDigit()
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityLabel("Page \(currentPageIndex + 1) of \(pageCount)")
+
+                BarIcon("Find in Document", systemImage: "magnifyingglass") { openFind() }
 
                 Button {
                     trimsMargins.toggle()
@@ -248,6 +326,11 @@ struct PDFReaderPanel: View {
                 initialProgress: storedProgress,
                 highlights: highlights,
                 trimsMargins: trimsMargins,
+                find: findRequest,
+                onFound: { current, total in
+                    guard isFinding else { return }
+                    findPosition = (current, total)
+                },
                 onTextSelected: onTextSelected,
                 onPageChanged: { index, count, persist in
                     currentPageIndex = index
@@ -255,7 +338,8 @@ struct PDFReaderPanel: View {
                     // Page changes during the restore settle are PDFKit's own
                     // relayout, not the reader's; persisting them would write
                     // page one over the place they left off.
-                    if persist {
+                    // Going to a word is not reading up to it.
+                    if persist, !isFinding {
                         recordProgress(pageIndex: index, pageCount: count)
                     }
                 }
@@ -345,6 +429,9 @@ private struct PDFDocumentView {
     /// file itself is never written.
     let highlights: [String]
     let trimsMargins: Bool
+    let find: PDFFind.Request
+    /// Which match is shown, from 1, and how many there are.
+    var onFound: ((Int, Int) -> Void)?
     var onTextSelected: ((String?) -> Void)?
     /// `(pageIndex, pageCount, persist)`. `persist` is false while the restore
     /// is still settling — the page counter may follow those reports, reading
@@ -366,6 +453,7 @@ private struct PDFDocumentView {
 
         coordinator.onPageChanged = onPageChanged
         coordinator.onTextSelected = onTextSelected
+        coordinator.onFound = onFound
         coordinator.attach(view)
         coordinator.setTrimmed(trimsMargins, in: view)
         coordinator.restore(progress: initialProgress, in: view)
@@ -377,6 +465,7 @@ private struct PDFDocumentView {
     fileprivate func updatePDFView(_ view: PDFView, coordinator: Coordinator) {
         coordinator.onPageChanged = onPageChanged
         coordinator.onTextSelected = onTextSelected
+        coordinator.onFound = onFound
         if view.document !== document {
             coordinator.documentChanged()
             view.document = document
@@ -386,9 +475,11 @@ private struct PDFDocumentView {
         // selection change, which writes view state.
         let trims = trimsMargins
         let quotes = highlights
+        let request = find
         Task { @MainActor in
             coordinator.setTrimmed(trims, in: view)
             coordinator.show(highlights: quotes, in: view)
+            coordinator.find(request, in: view)
         }
     }
 
@@ -408,6 +499,7 @@ private struct PDFDocumentView {
     final class Coordinator {
         var onPageChanged: ((Int, Int, Bool) -> Void)?
         var onTextSelected: ((String?) -> Void)?
+        var onFound: ((Int, Int) -> Void)?
         private weak var view: PDFView?
         private var observer: NSObjectProtocol?
         private var selectionObserver: NSObjectProtocol?
@@ -463,6 +555,10 @@ private struct PDFDocumentView {
 
         func documentChanged() {
             markTask?.cancel()
+            findTask?.cancel()
+            findPages = [:]
+            matches = []
+            request = PDFFind.Request()
             shownHighlights = []
             annotations = []
             pageTexts = [:]
@@ -520,6 +616,79 @@ private struct PDFDocumentView {
             }
         }
 
+        // MARK: Find
+
+        private var request = PDFFind.Request()
+        private var matches: [PDFSelection] = []
+        private var matchIndex = 0
+        private var findPages: [Int: PDFFind.Page] = [:]
+        private var findTask: Task<Void, Never>?
+
+        func find(_ new: PDFFind.Request, in view: PDFView) {
+            let old = request
+            guard new != old else { return }
+            request = new
+            if new.query == old.query {
+                guard !matches.isEmpty else { return }
+                matchIndex = PDFFind.index(matchIndex, movedBy: new.step - old.step, of: matches.count)
+                showMatches(in: view)
+            } else {
+                search(for: new.query, in: view)
+            }
+        }
+
+        /// Starts at the page in view. Pages are read a few at a time, as for
+        /// the saved quotes.
+        private func search(for query: String, in view: PDFView) {
+            findTask?.cancel()
+            matches = []
+            matchIndex = 0
+            view.highlightedSelections = nil
+            onFound?(0, 0)
+            guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let document = view.document else { return }
+            let here = currentIndex(in: view)
+
+            findTask = Task { @MainActor [weak self, weak view] in
+                // Waits for a pause in typing.
+                try? await Task.sleep(for: .milliseconds(200))
+                var found: [PDFSelection] = []
+                var firstFromHere: Int?
+                for index in 0..<document.pageCount {
+                    guard let self, !Task.isCancelled else { return }
+                    guard let page = document.page(at: index) else { continue }
+                    let text = self.findPages[index] ?? PDFFind.Page(page.string ?? "")
+                    self.findPages[index] = text
+                    for range in PDFFind.ranges(of: query, in: text) {
+                        guard let selection = page.selection(for: range) else { continue }
+                        if firstFromHere == nil, index >= here { firstFromHere = found.count }
+                        found.append(selection)
+                    }
+                    if index % 5 == 4 { await Task.yield() }
+                }
+                guard let self, let view, !Task.isCancelled, !found.isEmpty else { return }
+                self.matches = found
+                self.matchIndex = firstFromHere ?? 0
+                self.showMatches(in: view)
+            }
+        }
+
+        private func showMatches(in view: PDFView) {
+            for (index, match) in matches.enumerated() {
+                let alpha = index == matchIndex ? 0.6 : 0.25
+                #if os(macOS)
+                match.color = NSColor.gray.withAlphaComponent(alpha)
+                #else
+                match.color = UIColor.gray.withAlphaComponent(alpha)
+                #endif
+            }
+            // Set anew, because the view does not notice a changed color.
+            view.highlightedSelections = nil
+            view.highlightedSelections = matches
+            view.go(to: matches[matchIndex])
+            onFound?(matchIndex + 1, matches.count)
+        }
+
         // MARK: Margins
 
         /// Crops every page to the area the text uses. One area for the whole
@@ -571,6 +740,7 @@ private struct PDFDocumentView {
                 NotificationCenter.default.removeObserver(selectionObserver)
             }
             markTask?.cancel()
+            findTask?.cancel()
             observer = nil
             selectionObserver = nil
             view = nil
