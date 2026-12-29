@@ -14,6 +14,7 @@ struct ContentViewEventHandlers: ViewModifier {
             .onChange(of: viewModel.selection) {
                 viewModel.selectedItem = nil
                 viewModel.openedItem = nil
+                viewModel.inspectorUserOverride = nil
             }
             .modifier(ContentViewNotificationHandlers(
                 viewModel: viewModel,

@@ -6,6 +6,7 @@ struct InspectorPanelView: View {
     /// Invoked when the user clicks a backlink row to open the linking item.
     /// Optional so existing call sites compile unchanged.
     var onNavigateToItem: ((Item) -> Void)? = nil
+    var onClose: (() -> Void)? = nil
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Board.sortOrder) private var allBoards: [Board]
     @Query private var allItems: [Item]
@@ -59,6 +60,10 @@ struct InspectorPanelView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Discuss this item in Chat")
+
+                if let onClose {
+                    BarIcon("Close Details", systemImage: "xmark") { onClose() }
+                }
             }
             .padding(.horizontal)
 

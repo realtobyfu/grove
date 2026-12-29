@@ -14,7 +14,6 @@ struct SidebarView: View {
     @Query private var feedSources: [FeedSource]
     @Query(sort: \Board.sortOrder) private var boards: [Board]
 
-    @State private var showNewBoardSheet = false
     @State private var boardToEdit: Board?
     @State private var boardToDelete: Board?
     @State private var boardToExport: Board?
@@ -108,16 +107,6 @@ struct SidebarView: View {
         }
         .background(Color.bgSidebar)
         .exportsDraft(of: $boardToExport)
-        .onReceive(NotificationCenter.default.publisher(for: .groveNewBoard)) { _ in
-            showNewBoardSheet = true
-        }
-        .sheet(isPresented: $showNewBoardSheet) {
-            BoardEditorSheet(
-                onSave: { title, icon, color in
-                    viewModel.createBoard(title: title, icon: icon, color: color)
-                }
-            )
-        }
         .sheet(item: $boardToEdit) { board in
             BoardEditorSheet(
                 board: board,
@@ -162,7 +151,7 @@ struct SidebarView: View {
             Spacer()
 
             Button {
-                showNewBoardSheet = true
+                NotificationCenter.default.post(name: .groveNewBoard, object: nil)
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 10, weight: .semibold))
@@ -180,7 +169,7 @@ struct SidebarView: View {
         .onHover { isBoardsHeaderHovered = $0 }
         .contextMenu {
             Button("New Board...") {
-                showNewBoardSheet = true
+                NotificationCenter.default.post(name: .groveNewBoard, object: nil)
             }
         }
     }

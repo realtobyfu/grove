@@ -292,7 +292,7 @@ struct DeskPicture: View {
     }
 
     private var words: String {
-        String((item.previewText ?? ReadingDesk.about(item) ?? item.title).prefix(600))
+        String((item.ownText ?? item.title).prefix(600))
     }
 
     private func fill(_ image: Image, _ size: CGSize) -> some View {

@@ -195,6 +195,7 @@ struct ItemReaderView: View {
                         EmptyView()
                     }
                 }
+                .belowWindowBar()
                 .frame(maxHeight: .infinity)
                 .background(Color.bgPrimary)
             }

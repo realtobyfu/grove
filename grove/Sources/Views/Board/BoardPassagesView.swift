@@ -104,6 +104,7 @@ struct BoardPassagesView: View {
                 HStack(spacing: Spacing.lg) {
                     Text(day(current.createdAt))
                     quietButton("Revise") { begin(.position, with: current.content) }
+                        .disabled(hasDraft)
                     if positions.count > 1 {
                         quietButton(showsEarlier ? "Hide earlier" : "\(positions.count - 1) earlier") {
                             showsEarlier.toggle()
@@ -148,6 +149,7 @@ struct BoardPassagesView: View {
                     editor(.use, prompt: "What did you do differently?", canCancel: true)
                 } else {
                     quietButton("Add") { begin(.use) }
+                        .disabled(hasDraft)
                         .font(.groveMeta)
                         .accessibilityLabel("Add something you did with this")
                 }
@@ -176,8 +178,9 @@ struct BoardPassagesView: View {
         let words = Binding<String>(
             get: { draftKind == kind ? draft : "" },
             set: { new in
-                // The field also writes when it only loses focus.
-                guard draftKind == kind || !new.isEmpty else { return }
+                // A field that closes writes its old words once more. Only
+                // typing in it starts a draft.
+                guard draftKind == kind || (writing == kind && !new.isEmpty) else { return }
                 draftKind = kind
                 draft = new
             }
@@ -204,7 +207,7 @@ struct BoardPassagesView: View {
                         .keyboardShortcut(.return, modifiers: .command)
                         .disabled(!hasWords)
                     if canCancel {
-                        quietButton("Cancel") { draftKind = nil }
+                        quietButton("Cancel") { stopWriting() }
                             .font(.groveBodySmall)
                     }
                 }
@@ -221,9 +224,18 @@ struct BoardPassagesView: View {
     private func save() {
         guard let draftKind else { return }
         BoardThinking.record(draft, as: draftKind, for: board, in: modelContext)
-        self.draftKind = nil
-        draft = ""
+        stopWriting()
+    }
+
+    private func stopWriting() {
         writing = nil
+        draftKind = nil
+        draft = ""
+    }
+
+    /// Words are waiting to be saved, so no other line may take their place.
+    private var hasDraft: Bool {
+        draftKind != nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // MARK: - Passages

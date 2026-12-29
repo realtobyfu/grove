@@ -17,7 +17,8 @@ struct ShortcutsSettingsView: View {
             }
 
             Section("View") {
-                shortcutRow("Toggle Inspector", shortcut: "⌘]")
+                shortcutRow("Toggle Sidebar", shortcut: "⌃⌘S")
+                shortcutRow("Toggle Details", shortcut: "⌘]")
                 shortcutRow("Toggle Chat", shortcut: "⌘⇧D")
             }
 

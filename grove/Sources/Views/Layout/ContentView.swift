@@ -76,6 +76,8 @@ struct ContentView: View {
     @Query private var allItemsForOnboarding: [Item]
     @Query private var allConversationsForOnboarding: [Conversation]
     @State private var viewModel = ContentViewModel()
+    /// Here and not in the sidebar, which can be hidden when ⌘⇧B is pressed.
+    @State private var showNewBoardSheet = false
     #if os(macOS)
     @State private var window: NSWindow? = nil
     @State private var isFullScreen = false
@@ -120,6 +122,14 @@ struct ContentView: View {
         @Bindable var vm = viewModel
         layout(sidebarSelection: $vm.selection)
         .frame(minWidth: 900, minHeight: 600)
+        .onReceive(NotificationCenter.default.publisher(for: .groveNewBoard)) { _ in
+            showNewBoardSheet = true
+        }
+        .sheet(isPresented: $showNewBoardSheet) {
+            BoardEditorSheet { title, icon, color in
+                BoardViewModel(modelContext: modelContext).createBoard(title: title, icon: icon, color: color)
+            }
+        }
         #if os(macOS)
         .background {
             HostWindowReader { resolved in
@@ -162,6 +172,8 @@ struct ContentView: View {
                     // Restore saved panel state when leaving reader
                     viewModel.exitFocusMode()
                 }
+                // The details belong to the piece that was open.
+                viewModel.inspectorUserOverride = nil
             }
         }
         // Any route that brings chat forward (menu, deep link, "discuss",
@@ -303,6 +315,7 @@ struct ContentView: View {
                 // A second search link while this is open searches again.
                 .id(viewModel.searchPrefill)
                 .padding(.top, Spacing.md)
+                .belowWindowBar()
                 Spacer()
             }
             .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
@@ -369,42 +382,50 @@ struct ContentView: View {
                 }
             }
         ) { mode in
-            switch mode {
-            case .writing:
-                NoteWriterPanelView(
-                    isPresented: $vm.showWritePanel,
-                    currentBoardID: currentBoardID,
-                    prompt: viewModel.writePanelPrompt,
-                    editingItem: viewModel.writePanelEditItem,
-                    isSidePanel: true
-                ) { note in
-                    viewModel.writePanelPrompt = nil
-                    viewModel.writePanelEditItem = nil
-                    viewModel.selectedItem = note
-                }
-                // A different note or prompt is a different writing session:
-                // rebuild the editor so it picks up the new content.
-                .id(WriteSessionKey(editItemID: viewModel.writePanelEditItem?.id, prompt: viewModel.writePanelPrompt))
-            case .dialectics:
-                DialecticalChatPanel(
-                    selectedConversation: $vm.selectedConversation,
-                    isVisible: $vm.showChatPanel,
-                    currentBoard: searchScopeBoard,
-                    onNavigateToItem: { item in
-                        viewModel.selectedItem = item
-                        viewModel.openedItem = item
+            Group {
+                switch mode {
+                case .writing:
+                    NoteWriterPanelView(
+                        isPresented: $vm.showWritePanel,
+                        currentBoardID: currentBoardID,
+                        prompt: viewModel.writePanelPrompt,
+                        editingItem: viewModel.writePanelEditItem,
+                        isSidePanel: true
+                    ) { note in
+                        viewModel.writePanelPrompt = nil
+                        viewModel.writePanelEditItem = nil
+                        viewModel.selectedItem = note
                     }
-                )
-            case .inspector:
-                if let inspectorItem = viewModel.inspectorItem {
-                    InspectorPanelView(item: inspectorItem, onNavigateToItem: { target in
-                        viewModel.selectedItem = target
-                        viewModel.openedItem = target
-                    })
+                    // A different note or prompt is a different writing session:
+                    // rebuild the editor so it picks up the new content.
+                    .id(WriteSessionKey(editItemID: viewModel.writePanelEditItem?.id, prompt: viewModel.writePanelPrompt))
+                case .dialectics:
+                    DialecticalChatPanel(
+                        selectedConversation: $vm.selectedConversation,
+                        isVisible: $vm.showChatPanel,
+                        currentBoard: searchScopeBoard,
+                        onNavigateToItem: { item in
+                            viewModel.selectedItem = item
+                            viewModel.openedItem = item
+                        }
+                    )
+                case .inspector:
+                    if let inspectorItem = viewModel.inspectorItem {
+                        InspectorPanelView(
+                            item: inspectorItem,
+                            onNavigateToItem: { target in
+                                viewModel.selectedItem = target
+                                viewModel.openedItem = target
+                            },
+                            onClose: { viewModel.toggleInspector() }
+                        )
+                    }
+                default:
+                    EmptyView()
                 }
-            default:
-                EmptyView()
             }
+            .belowWindowBar()
+            .background(Color.bgInspector)
         }
     }
 
@@ -479,6 +500,7 @@ struct ContentView: View {
 private struct SidebarDivider: View {
     @Binding var width: Double
     @State private var startWidth: Double?
+    @State private var hasPushedCursor = false
 
     var body: some View {
         Rectangle()
@@ -488,9 +510,9 @@ private struct SidebarDivider: View {
                 Color.clear
                     .frame(width: 9)
                     .contentShape(Rectangle())
-                    .onHover { hovering in
-                        if hovering { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-                    }
+                    .onHover(perform: showResizeCursor)
+                    // Hiding the sidebar with the keys leaves no hover to end.
+                    .onDisappear { showResizeCursor(false) }
                     .gesture(
                         // Global, because the line moves under the pointer.
                         DragGesture(coordinateSpace: .global)
@@ -504,6 +526,12 @@ private struct SidebarDivider: View {
             }
             .zIndex(1)
             .accessibilityHidden(true)
+    }
+
+    private func showResizeCursor(_ shows: Bool) {
+        guard shows != hasPushedCursor else { return }
+        hasPushedCursor = shows
+        if shows { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
     }
 }
 #endif

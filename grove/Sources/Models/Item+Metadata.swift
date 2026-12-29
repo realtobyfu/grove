@@ -177,6 +177,12 @@ extension Item {
         [content, overview].compactMap { $0 }.first { !$0.isEmpty }
     }
 
+    /// The piece's own text, or nothing where AI text still stands in its place.
+    var ownText: String? {
+        guard !hasLLMOverview, let content, !content.isEmpty else { return nil }
+        return content
+    }
+
     /// One-line preview text. Callers trim to their own length before writing.
     var summary: String? {
         get { metadata[Key.summary] }

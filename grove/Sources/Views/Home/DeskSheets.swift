@@ -29,7 +29,8 @@ private struct DeskSheet: View {
     let isLead: Bool
     let onOpen: () -> Void
 
-    @State private var text = ""
+    /// Nil until it has been looked up.
+    @State private var text: String?
     @State private var isHovering = false
 
     /// How far the text runs for one minute of reading.
@@ -78,14 +79,16 @@ private struct DeskSheet: View {
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(3)
                 }
-                if !text.isEmpty {
-                    Text(text)
-                        .font(.custom("Newsreader-Regular", size: textSize))
-                        .foregroundStyle(Color.textTertiary)
-                        .lineLimit(lineCount)
-                        .mask { fade }
-                        .padding(.top, Spacing.xs)
-                }
+                // The space is kept whether or not the text is on this device,
+                // so the length is always the time left and nothing moves.
+                Text(text ?? "")
+                    .font(.custom("Newsreader-Regular", size: textSize))
+                    .foregroundStyle(Color.textTertiary)
+                    .lineLimit(lineCount, reservesSpace: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay { if text?.isEmpty == true { unknownLines } }
+                    .mask { fade }
+                    .padding(.top, Spacing.xs)
             }
             .multilineTextAlignment(.leading)
             .padding(inset)
@@ -97,6 +100,17 @@ private struct DeskSheet: View {
             RoundedRectangle(cornerRadius: Radius.control)
                 .stroke(isHovering ? Color.textTertiary : Color.borderPrimary, lineWidth: 1)
         }
+    }
+
+    /// Lines in place of words, for a piece whose text is not on this device.
+    private var unknownLines: some View {
+        VStack(spacing: textSize * 0.8) {
+            ForEach(0..<max(1, lineCount * 3 / 4), id: \.self) { _ in
+                Rectangle().fill(Color.borderPrimary).frame(height: 1)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
     }
 
     /// The text runs off the end of the sheet instead of stopping at a dot.
@@ -118,7 +132,7 @@ private struct DeskSheet: View {
     private func loadText() async {
         let id = item.id
         let progress = item.readingProgress
-        let written = item.content ?? ""
+        let written = item.ownText ?? ""
         let service = ArticleReaderService.shared
         text = await Task.detached(priority: .utility) {
             let full = service.cachedArticle(for: id)?.textContent ?? written

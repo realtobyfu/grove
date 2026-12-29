@@ -181,6 +181,22 @@ extension PageTitle where Accessory == EmptyView {
     }
 }
 
+private struct BelowWindowBar: ViewModifier {
+    @Environment(\.windowChrome) private var chrome
+
+    func body(content: Content) -> some View {
+        content.padding(.top, chrome?.height ?? 0)
+    }
+}
+
+extension View {
+    /// Keeps a panel that reaches the window's top edge clear of the title
+    /// bar, where a drag moves the window and a double click zooms it.
+    func belowWindowBar() -> some View {
+        modifier(BelowWindowBar())
+    }
+}
+
 /// The app's own typefaces on the Mac.
 ///
 /// The Info.plist key names a folder inside the bundle, but the build copies

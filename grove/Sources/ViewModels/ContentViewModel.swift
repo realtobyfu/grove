@@ -139,8 +139,15 @@ final class ContentViewModel {
     /// inspector rather than flipping state the user can't see.
     func toggleInspector() {
         withAnimation(RightRailMetrics.widthChange) {
-            if showWritePanel {
+            // Nothing to describe: turning it on now would open it later,
+            // beside a piece nobody asked about.
+            guard inspectorItem != nil else {
+                inspectorUserOverride = nil
+                return
+            }
+            if showWritePanel || showChatPanel {
                 showWritePanel = false
+                showChatPanel = false
                 inspectorUserOverride = true
             } else {
                 inspectorUserOverride = !isInspectorVisible
