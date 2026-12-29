@@ -29,10 +29,11 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | `f79f98e` | Finish a piece read elsewhere from any item's menu; take an offered piece off the desk | Syntax only |
 | `7936230` | Save a page and a selected passage from a browser with a bookmark; the share sheet keeps link, text, note and board | Link and bookmark tests on Linux; the rest syntax only |
 | "Add the Questions page" | A page with a row of pictures for each question, the passages under their pictures when one is opened, and Nearby: unread pieces that seem to share a question | Compiled on a Mac, 386 tests passed, iOS build succeeded (`a42f30e`) |
-| "Add an iOS widget to keep reading" | The desk's first piece on the Home Screen and the Lock Screen. Off by default, see "Widget" | The app side compiled at `5422226`; the widget itself failed there and is not yet compiled since the fix |
+| "Add an iOS widget to keep reading" | The desk's first piece on the Home Screen and the Lock Screen. Off by default, see "Widget" | Compiled on a Mac at `eb2599e`, widget included. Not yet tried on a Home Screen |
 | "Export a board as a writing draft" | A board or question saves as Markdown to go on writing in, and its menus copy a link to it. The Mac app may now write the files the user picks in a save panel, which its sandbox did not allow | Compiled on a Mac, 432 tests passed, iOS build succeeded (`5422226`). Not yet seen on screen |
 | "Show your own notes beside the text" | While reading, up to three of your earlier notes beside the paragraph they are close to | Compiled on a Mac, 432 tests passed, iOS build succeeded (`5422226`). Not yet seen on screen |
 | "Feed pictures, and why a nearby piece is near" | A followed piece keeps its picture once it is kept or shown, not on arrival. After a finish, each unread close piece shows the passage that is closest | Compiled on a Mac, 432 tests passed, iOS build succeeded (`5422226`). Not yet seen on screen |
+| "Flat window, one title, sheets on Today" | The Mac window without Liquid Glass: Grove draws one top row with plain icons, and each page has one title and one "…" menu. The details panel and the capture bar no longer open by themselves. Today hangs each piece as a sheet as long as what is left to read. Grove's own fonts load on the Mac; before, it showed Helvetica | Layout and text logic run on Linux; the rest syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 

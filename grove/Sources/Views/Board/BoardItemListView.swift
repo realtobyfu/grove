@@ -11,6 +11,8 @@ struct BoardItemListView: View {
     let weekSections: [WeekSection]?
     let canReorder: Bool
     let viewMode: BoardViewMode
+    /// The "…" beside the title on the passages page.
+    var passagesMenu: AnyView? = nil
 
     @Binding var selectedItem: Item?
     @Binding var openedItem: Item?
@@ -57,7 +59,7 @@ struct BoardItemListView: View {
                 onMove: onMoveList
             )
         case .passages:
-            BoardPassagesView(board: board) { item in
+            BoardPassagesView(board: board, menu: passagesMenu) { item in
                 selectedItem = item
                 openedItem = item
             }

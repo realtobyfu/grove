@@ -82,6 +82,11 @@ struct NewsletterInboxView: View {
                 emptyState
             } else {
                 VStack(spacing: 0) {
+                    #if os(macOS)
+                    PageTitle(title: "Following")
+                        .padding(.horizontal, LayoutDimensions.contentPaddingH)
+                        .padding(.top, LayoutDimensions.contentPaddingTop)
+                    #endif
                     followBar
                     sourceFilterBar(groups: groups, totalUnread: totalUnread)
                     Divider()

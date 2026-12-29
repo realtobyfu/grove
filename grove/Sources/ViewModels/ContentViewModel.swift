@@ -46,10 +46,17 @@ final class ContentViewModel {
     // MARK: - Computed Properties
 
     var isInspectorVisible: Bool {
-        if let override = inspectorUserOverride {
-            return override
+        // Shown only when asked for. It repeats what the page already says, so
+        // it does not open by itself beside every piece.
+        inspectorUserOverride ?? false
+    }
+
+    var isSidebarShown: Bool { columnVisibility != .detailOnly }
+
+    func toggleSidebar() {
+        withAnimation(RightRailMetrics.widthChange) {
+            columnVisibility = isSidebarShown ? .detailOnly : .all
         }
-        return selectedItem != nil || openedItem != nil
     }
 
     /// The item the inspector would describe. Nil means there is nothing to

@@ -16,6 +16,7 @@ struct GroveApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        GroveFonts.register()
         if TestHost.isActive {
             do { modelContainer = try TestHost.makeContainer() }
             catch { fatalError("Could not create the test host's library: \(error)") }
@@ -72,6 +73,8 @@ struct GroveApp: App {
         }
         .modelContainer(modelContainer)
         .defaultSize(width: 1200, height: 800)
+        // Grove draws its own top row. See `WindowChrome`.
+        .windowStyle(.hiddenTitleBar)
         .commands {
             GroveMenuCommands()
         }
@@ -203,7 +206,12 @@ struct GroveMenuCommands: Commands {
         }
 
         CommandMenu("View") {
-            Button("Toggle Inspector") {
+            Button("Toggle Sidebar") {
+                NotificationCenter.default.post(name: .groveToggleSidebar, object: nil)
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+
+            Button("Toggle Details") {
                 NotificationCenter.default.post(name: .groveToggleInspector, object: nil)
             }
             .keyboardShortcut("]", modifiers: .command)

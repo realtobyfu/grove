@@ -128,7 +128,8 @@ enum DemoLibrary {
                 title: title,
                 byline: "Sample Author",
                 contentHTML: paragraphs.map { "<p>\($0)</p>" }.joined(),
-                textContent: text,
+                // As much text as the minutes promise, for the sheets on Today.
+                textContent: Array(repeating: text, count: max(1, minutes * 1_300 / max(text.count, 1))).joined(separator: "\n\n"),
                 length: text.count,
                 excerpt: paragraphs.first,
                 sourceURLString: item.sourceURL,

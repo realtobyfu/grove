@@ -1,12 +1,14 @@
 import SwiftUI
 import SwiftData
 
-/// Custom sidebar column: a field-style search control up top, quiet nav
-/// rows with soft monochrome selection, a BOARDS section with drag
-/// reorder, and a pinned Settings footer. Window chrome (sidebar toggle,
-/// traffic lights) is left to the system so full screen behaves.
+/// The sidebar column: Add and Search, the pages, a BOARDS section with drag
+/// reorder, and Settings at the foot. All of them are plain rows, and only the
+/// page being shown has a fill. The top row belongs to the window buttons.
 struct SidebarView: View {
     @Binding var selection: SidebarItem?
+    /// The window's top row, shared with the window buttons.
+    var barHeight: CGFloat = WindowChrome.defaultHeight
+    var onHide: (@MainActor () -> Void)? = nil
     @Environment(\.modelContext) private var modelContext
     @Query private var allItems: [Item]
     @Query private var feedSources: [FeedSource]
@@ -41,10 +43,26 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Spacer(minLength: 0)
+                if let onHide {
+                    BarIcon("Hide Sidebar", systemImage: "sidebar.leading", action: onHide)
+                }
+            }
+            .padding(.trailing, Spacing.sm)
+            .frame(height: barHeight)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    searchField
-                        .padding(.bottom, Spacing.md)
+                    SidebarRow(icon: "plus", title: "Add", shortcut: "\u{2318}N", isSelected: false) {
+                        NotificationCenter.default.post(name: .groveCaptureBar, object: nil)
+                    }
+                    .help("Add a link or note")
+
+                    SidebarRow(icon: "magnifyingglass", title: "Search", shortcut: "\u{2318}F", isSelected: false) {
+                        NotificationCenter.default.post(name: .groveToggleSearch, object: nil)
+                    }
+                    .padding(.bottom, Spacing.md)
 
                     SidebarRow(
                         icon: "sun.max",
@@ -90,11 +108,6 @@ struct SidebarView: View {
         }
         .background(Color.bgSidebar)
         .exportsDraft(of: $boardToExport)
-        #if os(macOS)
-        // Keep the column one continuous flat surface up into the titlebar
-        // (no system toolbar material band above the content).
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        #endif
         .onReceive(NotificationCenter.default.publisher(for: .groveNewBoard)) { _ in
             showNewBoardSheet = true
         }
@@ -136,16 +149,6 @@ struct SidebarView: View {
             if let board = boardToDelete {
                 Text("Are you sure you want to delete \"\(board.title)\"? Items in this board will not be deleted.")
             }
-        }
-    }
-
-    // MARK: - Search
-
-    /// Field-styled search control: bordered and filled so it reads as an
-    /// input, not a stray glyph. Opens the search overlay.
-    private var searchField: some View {
-        SidebarSearchField {
-            NotificationCenter.default.post(name: .groveToggleSearch, object: nil)
         }
     }
 
@@ -236,51 +239,6 @@ struct SidebarView: View {
     }
 }
 
-// MARK: - Search Field
-
-/// Bordered, filled control shaped like a search input. A button in
-/// disguise: clicking opens the search overlay.
-private struct SidebarSearchField: View {
-    let action: () -> Void
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.textTertiary)
-
-                Text("Search")
-                    .font(.groveBodySecondary)
-                    .foregroundStyle(isHovering ? Color.textSecondary : Color.textTertiary)
-
-                Spacer(minLength: Spacing.sm)
-
-                Text("⌘F")
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textMuted)
-            }
-            .padding(.horizontal, Spacing.sm + 2)
-            .frame(height: 30)
-            .background(
-                RoundedRectangle(cornerRadius: Radius.control)
-                    .fill(Color.bgCard)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.control)
-                    .stroke(Color.borderPrimary, lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
-        .animation(.easeInOut(duration: 0.12), value: isHovering)
-        .help("Search (⌘F)")
-        .accessibilityLabel("Search")
-    }
-}
-
 // MARK: - Sidebar Row
 
 /// One nav row. Selection is a soft rounded card fill — a quiet button,
@@ -301,6 +259,7 @@ private struct SidebarRow: View {
     var iconTint: Color? = nil
     let title: String
     var count: Int = 0
+    var shortcut: String? = nil
     var tier: Tier = .primary
     let isSelected: Bool
     let action: () -> Void
@@ -312,8 +271,8 @@ private struct SidebarRow: View {
     }
 
     private var fillColor: Color {
-        if isSelected { return Color.bgCard }
-        if isHovering { return Color.bgCardHover.opacity(0.6) }
+        if isSelected { return Color.textPrimary.opacity(0.08) }
+        if isHovering { return Color.textPrimary.opacity(0.04) }
         return Color.clear
     }
 
@@ -344,21 +303,21 @@ private struct SidebarRow: View {
                         .fixedSize()
                 } else {
                     Spacer(minLength: Spacing.sm)
+                    if let shortcut {
+                        Text(shortcut)
+                            .font(.groveMeta)
+                            .foregroundStyle(Color.textMuted)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
-            .padding(.leading, tier == .board ? Spacing.lg : Spacing.sm + 2)
+            .padding(.leading, Spacing.sm + 2)
             .padding(.trailing, Spacing.sm + 2)
             .frame(minHeight: tier == .primary ? 32 : 30)
             .background(
                 RoundedRectangle(cornerRadius: Radius.control)
                     .fill(fillColor)
             )
-            .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: Radius.control)
-                        .stroke(Color.borderPrimary, lineWidth: 1)
-                }
-            }
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
         .buttonStyle(.plain)

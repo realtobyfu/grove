@@ -17,7 +17,7 @@
 - SwiftUI + MVVM. @Observable ViewModels (NOT ObservableObject)
 - Views own UI state (@State). ViewModels own business state.
 - Services behind protocol interfaces
-- Core loop: desk (`ReadingDesk`, `DeskSection`) → read → mark → finish with one sentence (`FinishReadingView`) → board passages (`BoardThinking`, `BoardPassagesView`). See `docs/revival/`.
+- Core loop: desk (`ReadingDesk`, `DeskSection`, `DeskSheets`) → read → mark → finish with one sentence (`FinishReadingView`) → board passages (`BoardThinking`, `BoardPassagesView`). See `docs/revival/`.
 - After a finish, each unread piece shows the passage in it closest to what was finished (`NearbyReading`, `NearbyPassage`): verbatim, from text already on the device. Never fetch pages for it and never show AI text there.
 - Stored pictures sync, so a new feed piece keeps only its picture's address. `FeedPictures.want` stores the picture when the user keeps the piece, puts it on the desk or a board, or when Nearby shows it.
 - Questions (`QuestionsView`, `Questions`): a question is a board whose name ends in "?"; nothing is stored for it. It has its own page and is left out of the sidebar's board list and its ⌘1–9 numbers. Under the rows, "Nearby": one group of unread pieces that seem related (`NearbyGroup`, on the device); writing the question they share makes it a board. Use plain names; never "currents", "carrying" or "resting".
@@ -34,7 +34,9 @@
 ## Design System
 - Monochromatic. No accent colors. Hierarchy through typography weight/size/contrast.
 - Two exceptions. A board's icon may carry a color its owner picked (`BoardColor`, stored in `Board.color`). Only the icon is tinted — never text, fills or controls.
-- Today is a list with small pictures (`DeskSection`): the piece being read with a larger picture and a button with an open book and the time left, then "Also reading" and "Not started", each row with one line on what it is about. On iPhone those rows are titles and minutes only, with no pictures. A picture is in color as far as the piece was read and grey after. Titles use `groveTitle` and `groveItemTitle`, never larger; time and board use `groveMeta`. Under it, up to three recent notes: titles and dates only.
+- Mac window: no system toolbar, no Liquid Glass, no split view (`WindowChrome`, `WindowBar`). One row at the top with plain icons: Back and the sidebar when needed on the left; writing (open piece only) and Chat on the right. The reader and the PDF pane carry these in their own row (`\.windowChrome` in the environment, nil on iPhone and iPad), so there is never a second row. Everything else goes in the one "…" beside the page's title (`PageTitle`, `PageMenu`). Adding and searching are the first two rows of the sidebar.
+- A page says its name once, in the page. No field, button or panel is open before the user asks for it: the details panel opens only from a menu or ⌘], and "What do you think so far?" is a plain line to type in, with Save only once there are words.
+- Today is a wall of sheets (`DeskSheets`): each piece is its picture in full color, its title and the text still left to read, as long as the minutes left, which stand under it. The words are the piece's own, from the text on the device. On iPhone and at the largest text sizes it is the piece being read and then titles with minutes. Elsewhere a picture is in color as far as the piece was read and grey after; a piece without one shows its opening words. Titles never larger than `groveTitle`; time and board use `groveMeta`. Under it, up to three recent notes: titles and dates only.
 - Min touch target: 44x44pt on iOS
 - Fonts: Newsreader (titles), IBM Plex Sans (body), IBM Plex Mono (meta)
 - Font tokens: `Font.custom(_:size:relativeTo:)` for Dynamic Type. `@ScaledMetric` for non-font CGFloat values (spacing, sizes).
@@ -56,6 +58,7 @@
 - `docs/revival/tools/render-reader.sh` renders the reader page without Xcode.
 
 ## Gotchas
+- Mac fonts are registered in code (`GroveFonts`). `ATSApplicationFontsPath` alone finds nothing, because the build copies the font files to the top of Resources, and text then falls back to Helvetica without a warning.
 <!-- Ralph updates this section as it learns -->
 - `UIDevice.current` is @MainActor in Swift 6. Use @MainActor + Platform.isIPad helper.
 - Both targets (grove + grove-ios) compile ALL files in grove/Sources/. iOS-only modifiers (.keyboardType, .textInputAutocapitalization, .navigationBarTitleDisplayMode) need `#if os(iOS)` guards even in Views/iOS/ files.

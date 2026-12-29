@@ -41,7 +41,7 @@ struct BoardListView: View {
                 VStack(spacing: 0) {
                     ForEach(sections) { section in
                         WeekSectionHeaderView(title: section.title)
-                            .padding(.horizontal)
+                            .padding(.horizontal, LayoutDimensions.contentPaddingH)
 
                         VStack(spacing: 0) {
                             ForEach(section.items) { item in
@@ -49,7 +49,7 @@ struct BoardListView: View {
                             }
                         }
                         .cardStyle(cornerRadius: Radius.card)
-                        .padding(.horizontal)
+                        .padding(.horizontal, LayoutDimensions.contentPaddingH)
                     }
                 }
                 .animation(.easeInOut(duration: 0.2), value: items.map(\.id))
@@ -61,7 +61,8 @@ struct BoardListView: View {
                 }
                 .cardStyle(cornerRadius: Radius.card)
                 .animation(.easeInOut(duration: 0.2), value: items.map(\.id))
-                .padding()
+                .padding(.horizontal, LayoutDimensions.contentPaddingH)
+                .padding(.vertical, Spacing.lg)
             }
         }
     }

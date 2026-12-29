@@ -377,10 +377,19 @@ struct ItemReaderView: View {
 
             SelectableMarkdownView(markdown: content, onSelectText: { vm.webSelectedText = $0 })
         } else if (vm.item.overview ?? "").isEmpty {
-            Text("No content available.")
-                .font(.groveBody)
-                .foregroundStyle(Color.textTertiary)
-                .italic()
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                Text("The text of this piece is not kept here.")
+                    .font(.groveBody)
+                    .foregroundStyle(Color.textSecondary)
+                if vm.isPDFItem || vm.readerWebURL != nil {
+                    Button("Read it") {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            if vm.isPDFItem { vm.showPDFReader = true } else { vm.showArticleWebView = true }
+                        }
+                    }
+                    .buttonStyle(.grove(.primary))
+                }
+            }
         }
     }
 

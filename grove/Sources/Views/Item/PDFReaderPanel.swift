@@ -27,6 +27,8 @@ struct PDFReaderPanel: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
+    /// On the Mac the bar is also the top row of the window.
+    @Environment(\.windowChrome) private var chrome
 
     private enum LoadState {
         case loading
@@ -68,7 +70,7 @@ struct PDFReaderPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            navBar
+            if chrome != nil { windowRow } else { navBar }
             Divider()
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,6 +81,47 @@ struct PDFReaderPanel: View {
     }
 
     // MARK: - Nav Bar
+
+    /// Page and file name, and the rest behind "…".
+    private var windowRow: some View {
+        HStack(spacing: Spacing.sm) {
+            WindowBarLeading()
+            Text(sourceURL?.lastPathComponent ?? item.title)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: Spacing.sm)
+            if pageCount > 0 {
+                Text("\(currentPageIndex + 1) / \(pageCount)")
+                    .monospacedDigit()
+                    .fixedSize()
+                    .accessibilityLabel("Page \(currentPageIndex + 1) of \(pageCount)")
+            }
+            HStack(spacing: Spacing.xs) {
+                WindowBarTrailing()
+                PageMenu {
+                    DeskMenuItems(item: item) { finishing = item }
+                    Section {
+                        Toggle("Trim Page Margins", isOn: $trimsMargins)
+                            .disabled(pageCount == 0)
+                        if sourceURL != nil {
+                            Button("Open in Browser", systemImage: "arrow.up.right.square") { openInBrowser() }
+                        }
+                        if let onExit {
+                            Button("Overview", systemImage: "doc.text", action: onExit)
+                        }
+                        if let chrome {
+                            Button("Details", systemImage: "info.circle", action: chrome.toggleDetails)
+                        }
+                    }
+                }
+            }
+        }
+        .font(.groveMeta)
+        .foregroundStyle(Color.textTertiary)
+        .padding(.trailing, Spacing.sm)
+        .frame(height: chrome?.height)
+        .background(Color.bgPrimary)
+    }
 
     private var navBar: some View {
         HStack(spacing: Spacing.sm) {

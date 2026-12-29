@@ -53,6 +53,9 @@ struct QuestionsView: View {
                             .padding(.top, Spacing.sm)
                     }
                 } else {
+                    #if os(macOS)
+                    PageTitle(title: "Questions")
+                    #endif
                     ForEach(questions) { row($0) }
                     if isAdding {
                         QuestionField(

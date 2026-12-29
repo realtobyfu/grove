@@ -42,6 +42,7 @@ struct BoardDetailView: View {
     @State private var draggingItemID: UUID?
     @State private var itemToDelete: Item?
     @State private var boardToExport: Board?
+    @State private var isEditing = false
 
     /// The active items that belong to this board.
     private var effectiveItems: [Item] {
@@ -63,8 +64,8 @@ struct BoardDetailView: View {
         BoardDetailHeaderView(
             board: board,
             displayedItems: sortedFilteredItems,
-            sortOption: sortOption,
             onExportDraft: { boardToExport = board },
+            onEdit: { isEditing = true },
             viewMode: $viewMode,
             sortOptionBinding: $sortOption
         )
@@ -74,7 +75,13 @@ struct BoardDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            CaptureBarView(currentBoardID: board.id)
+            // The passages page carries its own title, which scrolls with it.
+            if viewMode != .passages {
+                PageTitle(title: board.title) { headerView.pageMenu }
+                    .padding(.horizontal, LayoutDimensions.contentPaddingH)
+                    .padding(.top, LayoutDimensions.contentPaddingTop)
+                    .padding(.bottom, Spacing.sm)
+            }
 
             // Passages also come from archived items, so an empty grid does
             // not mean an empty page.
@@ -87,6 +94,7 @@ struct BoardDetailView: View {
                     weekSections: weekSections,
                     canReorder: sortOption == .manual,
                     viewMode: viewMode,
+                    passagesMenu: AnyView(headerView.pageMenu),
                     selectedItem: $selectedItem,
                     openedItem: $openedItem,
                     draggingItemID: $draggingItemID,
@@ -99,9 +107,11 @@ struct BoardDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle(board.title)
         .exportsDraft(of: $boardToExport)
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
-                headerView.toolbarCluster
+        .background(Color.bgPrimary)
+        .sheet(isPresented: $isEditing) {
+            BoardEditorSheet(board: board) { title, icon, color in
+                BoardViewModel(modelContext: modelContext)
+                    .updateBoard(board, title: title, icon: icon, color: color)
             }
         }
         .onKeyPress(phases: [.down]) { keyPress in

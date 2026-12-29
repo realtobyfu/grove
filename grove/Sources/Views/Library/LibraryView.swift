@@ -127,26 +127,22 @@ struct LibraryView: View {
 
     private var libraryLayout: some View {
         VStack(spacing: 0) {
+            PageTitle(title: showingArchived ? "Library, archived" : "Library") { pageMenu }
+                .padding(.horizontal, LayoutDimensions.contentPaddingH)
+                .padding(.top, LayoutDimensions.contentPaddingTop)
+
             LibrarySearchBar(
                 searchQuery: $searchQuery,
-                sortOption: $sortOption,
                 isSearching: isSearching,
                 isMultiSelectMode: isMultiSelectMode,
-                onToggleMultiSelect: {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        if isMultiSelectMode {
-                            exitMultiSelect()
-                        } else {
-                            isMultiSelectMode = true
-                        }
-                    }
+                onEndMultiSelect: {
+                    withAnimation(.easeInOut(duration: 0.15)) { exitMultiSelect() }
                 }
             )
 
             LibraryBoardFilterBar(
                 boards: allBoards,
-                selectedBoardID: $selectedBoardID,
-                showingArchived: $showingArchived
+                selectedBoardID: $selectedBoardID
             )
 
             Divider()
@@ -192,6 +188,24 @@ struct LibraryView: View {
             guard isMultiSelectMode else { return .ignored }
             exitMultiSelect()
             return .handled
+        }
+    }
+
+    private var pageMenu: some View {
+        PageMenu {
+            Picker("Sort by", selection: $sortOption) {
+                ForEach(LibrarySortOption.allCases) { option in
+                    Text(option.label).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+            Section {
+                Button("Select Items", systemImage: "checkmark.circle") {
+                    withAnimation(.easeInOut(duration: 0.15)) { isMultiSelectMode = true }
+                }
+                .disabled(isMultiSelectMode)
+                Toggle("Show Archived", isOn: $showingArchived)
+            }
         }
     }
 

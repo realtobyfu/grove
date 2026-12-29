@@ -8,59 +8,19 @@ struct ItemReaderHeaderView: View {
     /// Opens the finish sheet, which the reader presents.
     var onFinish: () -> Void
 
+    @Environment(\.windowChrome) private var chrome
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            HStack(spacing: Spacing.sm) {
-                Image(systemName: vm.item.type.iconName)
-                    .foregroundStyle(Color.textSecondary)
-                Text(vm.item.type.displayName)
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textSecondary)
-
-                Spacer()
-
-                #if os(macOS)
-                // Export runs through NSSavePanel; on iPad the panel does not
-                // exist, so rather than a dead button the control is absent.
-                Button {
-                    onExport()
-                } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(.grove(.secondary, size: .compact))
-                #endif
-
-                if vm.canEditContent {
-                    Button {
-                        vm.toggleContentEditing()
-                    } label: {
-                        Label(vm.isEditingContent ? "Done" : "Edit", systemImage: vm.isEditingContent ? "checkmark" : "pencil")
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            PageTitle(title: vm.item.title) {
+                HStack(spacing: Spacing.sm) {
+                    if vm.isEditingContent, vm.canEditContent {
+                        Button("Done") { vm.toggleContentEditing() }
+                            .buttonStyle(.grove(.secondary, size: .compact))
                     }
-                    .buttonStyle(.grove(.secondary, size: .compact))
+                    pageMenu
                 }
-
-                Menu {
-                    DeskMenuItems(item: vm.item, onFinish: onFinish)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.groveMeta)
-                        .foregroundStyle(Color.textSecondary)
-                        #if os(iOS)
-                        .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
-                        #endif
-                        .contentShape(Rectangle())
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("More")
-                .accessibilityLabel("More")
             }
-
-            Text(vm.item.title)
-                .font(.groveItemTitle)
-                .tracking(-0.36)
-                .textSelection(.enabled)
 
             if vm.item.hasLLMOverview || vm.item.isSummaryGeneratedByAI {
                 AIMetaLabel(text: "AI-assisted")
@@ -75,22 +35,9 @@ struct ItemReaderHeaderView: View {
                 sourceURLView(sourceURL: sourceURL)
             }
 
-            HStack(spacing: Spacing.lg) {
-                Label(vm.item.createdAt.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textTertiary)
-                Label("\(vm.item.reflections.count) reflections", systemImage: "text.alignleft")
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textTertiary)
-
-                if let readTime = vm.item.readTimeMinutes {
-                    Label("\(readTime) min read", systemImage: "clock")
-                        .font(.groveMeta)
-                        .foregroundStyle(Color.textTertiary)
-                }
-
-                Spacer()
-            }
+            Text(facts)
+                .font(.groveMeta)
+                .foregroundStyle(Color.textTertiary)
 
             if let overview = vm.item.overview, !overview.isEmpty {
                 ItemCollapsibleTextBlock(
@@ -117,7 +64,37 @@ struct ItemReaderHeaderView: View {
         .padding()
     }
 
+    /// The day it was saved and how long it takes, in one line.
+    private var facts: String {
+        var parts = [vm.item.createdAt.formatted(date: .abbreviated, time: .omitted)]
+        if let minutes = vm.item.readTimeMinutes { parts.append("\(minutes) min") }
+        return parts.joined(separator: ", ")
+    }
+
+    private var pageMenu: some View {
+        PageMenu {
+            DeskMenuItems(item: vm.item, onFinish: onFinish)
+            Section {
+                if vm.canEditContent, !vm.isEditingContent {
+                    Button("Edit", systemImage: "pencil") { vm.toggleContentEditing() }
+                }
+                #if os(macOS)
+                // Export runs through NSSavePanel, which iPad does not have.
+                Button("Export\u{2026}", systemImage: "square.and.arrow.up", action: onExport)
+                #endif
+                if let chrome {
+                    Button("Details", systemImage: "info.circle", action: chrome.toggleDetails)
+                }
+            }
+        }
+    }
+
     // MARK: - Source URL View
+
+    /// The site's name. The whole address is in the details.
+    private func shortAddress(_ address: String) -> String {
+        URL(string: address)?.host() ?? address
+    }
 
     @ViewBuilder
     private func sourceURLView(sourceURL: String) -> some View {
@@ -140,7 +117,7 @@ struct ItemReaderHeaderView: View {
                 HStack(spacing: Spacing.xs) {
                     Image(systemName: "doc.richtext")
                         .font(.groveMeta)
-                    Text(sourceURL)
+                    Text(shortAddress(sourceURL))
                         .font(.groveMeta)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -158,7 +135,7 @@ struct ItemReaderHeaderView: View {
                 HStack(spacing: Spacing.xs) {
                     Image(systemName: "doc.text.magnifyingglass")
                         .font(.groveMeta)
-                    Text(sourceURL)
+                    Text(shortAddress(sourceURL))
                         .font(.groveMeta)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -172,7 +149,7 @@ struct ItemReaderHeaderView: View {
                 HStack(spacing: Spacing.xs) {
                     Image(systemName: "link")
                         .font(.groveMeta)
-                    Text(sourceURL)
+                    Text(shortAddress(sourceURL))
                         .font(.groveMeta)
                         .lineLimit(1)
                         .truncationMode(.middle)

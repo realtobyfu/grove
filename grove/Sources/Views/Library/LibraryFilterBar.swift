@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Search bar for the library with text field, sort menu, and multi-select toggle.
+/// Search bar for the library with the way out of selecting several items.
 struct LibrarySearchBar: View {
     @Binding var searchQuery: String
-    @Binding var sortOption: LibrarySortOption
     let isSearching: Bool
     let isMultiSelectMode: Bool
-    let onToggleMultiSelect: () -> Void
+    let onEndMultiSelect: () -> Void
 
     var body: some View {
         HStack(spacing: Spacing.sm) {
@@ -31,35 +30,14 @@ struct LibrarySearchBar: View {
                 .buttonStyle(.plain)
             }
 
-            // Sort order menu
-            Menu {
-                Picker("Sort by", selection: $sortOption) {
-                    ForEach(LibrarySortOption.allCases) { option in
-                        Text(option.label).tag(option)
-                    }
-                }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
+            if isMultiSelectMode {
+                Button("Cancel", action: onEndMultiSelect)
+                    .buttonStyle(.plain)
                     .font(.groveBodySmall)
-                    .foregroundStyle(Color.textSecondary)
+                    .foregroundStyle(Color.textPrimary)
             }
-            .menuIndicator(.hidden)
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .fixedSize()
-            .help("Sort: \(sortOption.label)")
-
-            // Select mode toggle
-            Button {
-                onToggleMultiSelect()
-            } label: {
-                Text(isMultiSelectMode ? "Cancel" : "Select")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(isMultiSelectMode ? Color.textPrimary : Color.textSecondary)
-            }
-            .buttonStyle(.plain)
         }
-        .padding(.horizontal, Spacing.md)
+        .padding(.horizontal, LayoutDimensions.contentPaddingH)
         .padding(.vertical, Spacing.md)
         .background(Color.bgPrimary)
     }
@@ -69,7 +47,6 @@ struct LibrarySearchBar: View {
 struct LibraryBoardFilterBar: View {
     let boards: [Board]
     @Binding var selectedBoardID: UUID?
-    @Binding var showingArchived: Bool
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -80,26 +57,11 @@ struct LibraryBoardFilterBar: View {
                 ForEach(boards) { board in
                     boardChip(title: board.title, boardID: board.id)
                 }
-
-                Divider()
-                    .frame(height: 16)
-
-                archivedChip
             }
-            .padding(.horizontal, Spacing.md)
+            .padding(.horizontal, LayoutDimensions.contentPaddingH)
             .padding(.vertical, Spacing.sm)
         }
         .background(Color.bgPrimary)
-    }
-
-    /// Toggle chip that switches the list to archived items.
-    private var archivedChip: some View {
-        FilterChip(label: "Archived", systemImage: "archivebox", isActive: showingArchived) {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                showingArchived.toggle()
-            }
-        }
-        .help(showingArchived ? "Show active items" : "Show archived items")
     }
 
     private func boardChip(title: String, boardID: UUID?) -> some View {

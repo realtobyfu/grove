@@ -14,10 +14,6 @@ struct ContentViewEventHandlers: ViewModifier {
             .onChange(of: viewModel.selection) {
                 viewModel.selectedItem = nil
                 viewModel.openedItem = nil
-                viewModel.inspectorUserOverride = nil
-            }
-            .onChange(of: viewModel.selectedItem) {
-                viewModel.inspectorUserOverride = nil
             }
             .modifier(ContentViewNotificationHandlers(
                 viewModel: viewModel,
@@ -52,6 +48,9 @@ struct ContentViewNotificationHandlers: ViewModifier {
                         viewModel.showSearch.toggle()
                     }
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .groveToggleSidebar)) { _ in
+                viewModel.toggleSidebar()
             }
             .onReceive(NotificationCenter.default.publisher(for: .groveToggleInspector)) { _ in
                 viewModel.toggleInspector()

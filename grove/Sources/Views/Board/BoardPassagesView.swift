@@ -6,13 +6,16 @@ import SwiftData
 /// them under the pictures of the pieces they come from.
 struct BoardPassagesView: View {
     let board: Board
+    /// What stands at the end of the title's line. iPhone and iPad keep it in
+    /// their own bar.
+    var menu: AnyView? = nil
     let onOpenItem: (Item) -> Void
 
     @Environment(\.modelContext) private var modelContext
     @State private var draft = ""
     @State private var draftKind: BoardThinking.Kind?
     @State private var showsEarlier = false
-    @FocusState private var isWriting: Bool
+    @FocusState private var writing: BoardThinking.Kind?
 
     /// Words not saved yet, kept while the app runs. Opening a piece on the
     /// Mac or the iPad takes this page away, and going back to look at one is
@@ -26,12 +29,11 @@ struct BoardPassagesView: View {
 
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.xxl) {
-                Text(board.title)
-                    .font(.groveTitle)
-                    .foregroundStyle(Color.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-
-                positionSection(positions)
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    PageTitle(title: board.title) { menu }
+                    positionSection(positions)
+                        .frame(maxWidth: 640, alignment: .leading)
+                }
                 if !board.isQuestion {
                     useSection(uses, hasPosition: !positions.isEmpty)
                 }
@@ -54,9 +56,10 @@ struct BoardPassagesView: View {
                 }
             }
             .padding(.horizontal, LayoutDimensions.contentPaddingH)
-            .padding(.vertical, Spacing.xxxl)
-            .frame(maxWidth: board.isQuestion ? 980 : 820, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: board.isQuestion ? .leading : .center)
+            .padding(.top, LayoutDimensions.contentPaddingTop)
+            .padding(.bottom, 40)
+            .frame(maxWidth: 980, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color.bgPrimary)
         .onAppear { restoreDraft(for: board.id) }
@@ -83,37 +86,51 @@ struct BoardPassagesView: View {
 
     // MARK: - What the user thinks so far
 
+    /// The answer, set as text of the page. With none yet, a line to type in
+    /// that looks like the answer it will become.
     @ViewBuilder
     private func positionSection(_ positions: [ReflectionBlock]) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            if draftKind == .position {
-                editor(prompt: "What do you think so far?")
-            } else if let current = positions.first {
+        if draftKind == .position || positions.isEmpty {
+            editor(.position, prompt: "What do you think so far?", canCancel: !positions.isEmpty)
+                // One line of writing at a time.
+                .disabled(draftKind == .use)
+        } else if let current = positions.first {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
                 Text(current.content)
-                    .font(.groveBodyLarge)
+                    .font(.groveAnswer)
                     .foregroundStyle(Color.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                Text("Written \(day(current.createdAt))")
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textTertiary)
-                HStack(spacing: Spacing.sm) {
-                    Button("Revise") { begin(.position, with: current.content) }
+                HStack(spacing: Spacing.lg) {
+                    Text(day(current.createdAt))
+                    quietButton("Revise") { begin(.position, with: current.content) }
                     if positions.count > 1 {
-                        Button(showsEarlier ? "Hide earlier" : "Earlier (\(positions.count - 1))") {
+                        quietButton(showsEarlier ? "Hide earlier" : "\(positions.count - 1) earlier") {
                             showsEarlier.toggle()
                         }
                     }
                 }
-                .buttonStyle(.grove(.secondary, size: .compact))
+                .font(.groveMeta)
+                .foregroundStyle(Color.textTertiary)
                 if showsEarlier {
                     ForEach(positions.dropFirst()) { datedLine($0) }
                 }
-            } else {
-                Button("Write what you think so far") { begin(.position) }
-                    .buttonStyle(.grove(.secondary, size: .compact))
             }
         }
+    }
+
+    /// Words that act, without a box around them.
+    private func quietButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .underline()
+                .foregroundStyle(Color.textSecondary)
+                #if os(iOS)
+                .frame(minHeight: LayoutDimensions.minTouchTarget)
+                #endif
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Put to use
@@ -128,10 +145,10 @@ struct BoardPassagesView: View {
                     .accessibilityAddTraits(.isHeader)
                 ForEach(uses) { datedLine($0) }
                 if draftKind == .use {
-                    editor(prompt: "What did you do differently?")
+                    editor(.use, prompt: "What did you do differently?", canCancel: true)
                 } else {
-                    Button("Add") { begin(.use) }
-                        .buttonStyle(.grove(.secondary, size: .compact))
+                    quietButton("Add") { begin(.use) }
+                        .font(.groveMeta)
                         .accessibilityLabel("Add something you did with this")
                 }
             }
@@ -154,25 +171,43 @@ struct BoardPassagesView: View {
 
     // MARK: - Writing
 
-    private func editor(prompt: String) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            TextField(prompt, text: $draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.groveBodyLarge)
-                .lineLimit(2...10)
-                .focused($isWriting)
-                .padding(Spacing.md)
-                .overlay(
-                    RoundedRectangle(cornerRadius: Radius.control)
-                        .stroke(Color.borderInput, lineWidth: 1)
-                )
-            HStack(spacing: Spacing.sm) {
-                Button("Save") { save() }
-                    .buttonStyle(.grove(.primary, size: .compact))
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Cancel") { draftKind = nil }
-                    .buttonStyle(.grove(.secondary, size: .compact))
+    /// No box, and no buttons until there is something to save.
+    private func editor(_ kind: BoardThinking.Kind, prompt: String, canCancel: Bool) -> some View {
+        let words = Binding<String>(
+            get: { draftKind == kind ? draft : "" },
+            set: { new in
+                // The field also writes when it only loses focus.
+                guard draftKind == kind || !new.isEmpty else { return }
+                draftKind = kind
+                draft = new
+            }
+        )
+        let hasWords = !words.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: Spacing.sm) {
+            TextField(
+                prompt, text: words,
+                prompt: Text(prompt).font(.groveAnswerPrompt).foregroundStyle(Color.textTertiary),
+                axis: .vertical
+            )
+            .textFieldStyle(.plain)
+            .font(.groveAnswer)
+            .foregroundStyle(Color.textPrimary)
+            .lineLimit(1...12)
+            .focused($writing, equals: kind)
+            #if os(iOS)
+            .frame(minHeight: LayoutDimensions.minTouchTarget)
+            #endif
+            if hasWords || canCancel {
+                HStack(spacing: Spacing.sm) {
+                    Button("Save") { save() }
+                        .buttonStyle(.grove(.primary, size: .compact))
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(!hasWords)
+                    if canCancel {
+                        quietButton("Cancel") { draftKind = nil }
+                            .font(.groveBodySmall)
+                    }
+                }
             }
         }
     }
@@ -180,13 +215,15 @@ struct BoardPassagesView: View {
     private func begin(_ kind: BoardThinking.Kind, with text: String = "") {
         draft = text
         draftKind = kind
-        isWriting = true
+        writing = kind
     }
 
     private func save() {
         guard let draftKind else { return }
         BoardThinking.record(draft, as: draftKind, for: board, in: modelContext)
         self.draftKind = nil
+        draft = ""
+        writing = nil
     }
 
     // MARK: - Passages

@@ -29,6 +29,8 @@ struct LibraryListView: View {
                     }
                 }
                 .padding(.vertical, Spacing.xs)
+                // Rows have an inset of their own; together it is the page's.
+                .padding(.horizontal, LayoutDimensions.contentPaddingH - Spacing.md)
                 if isMultiSelectMode && !selectedIDs.isEmpty {
                     Spacer().frame(height: 52)
                 }

@@ -1,11 +1,10 @@
 import SwiftUI
 import SwiftData
 
-/// The desk: the piece being read, then the others in a plain list. Where
-/// there is room each has a small picture and one line on what it is about;
-/// on iPhone they are titles with the minutes left. Pictures are in color as
-/// far as the piece was read and grey after that. Shared by Today on every
-/// platform.
+/// The desk. Where there is room, sheets as long as what is left to read
+/// (`DeskSheets`). On iPhone and at the largest text sizes, the piece being
+/// read and then the others in a list with the minutes left. Shared by Today
+/// on every platform.
 struct DeskSection: View {
     let items: [Item]
     /// The piece whose finish sheet is up. The page presents the sheet, since
@@ -26,12 +25,17 @@ struct DeskSection: View {
 
         if let current = pieces.first {
             let others = pieces.dropFirst()
-            VStack(alignment: .leading, spacing: isCompact ? 32 : 40) {
-                lead(current)
-                list("Also reading", others.filter { $0.readingProgress > 0 })
-                list("Not started", others.filter { $0.readingProgress <= 0 })
+            if !isCompact, !dynamicTypeSize.isAccessibilitySize {
+                DeskSheets(pieces: pieces, finishing: $finishing, onOpen: open, spokenLabel: spokenLabel)
+                    .frame(maxWidth: 1240, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: isCompact ? 32 : 40) {
+                    lead(current)
+                    list("Also reading", others.filter { $0.readingProgress > 0 })
+                    list("Not started", others.filter { $0.readingProgress <= 0 })
+                }
+                .frame(maxWidth: 860, alignment: .leading)
             }
-            .frame(maxWidth: 860, alignment: .leading)
         }
     }
 
@@ -254,12 +258,15 @@ struct DeskHeading: View {
 }
 
 /// A cover in color as far as the piece was read and in pale grey after it.
-/// Without a cover, a few lines of text in ink and in grey.
+/// Without a cover, the piece's own opening words.
 struct DeskPicture: View {
     let item: Item
+    /// Off where something else says how far the piece was read.
+    var showsProgress = true
+    var cornerRadius: CGFloat = Radius.control
 
     var body: some View {
-        let progress = item.shownProgress
+        let progress = showsProgress ? item.shownProgress : 1
         GeometryReader { proxy in
             let size = proxy.size
             if let image = Self.image(for: item) {
@@ -270,29 +277,22 @@ struct DeskPicture: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: size.width * progress) }
                 }
             } else {
-                let inset = min(Spacing.xxl, size.width * 0.12)
-                ZStack(alignment: .leading) {
-                    lines.foregroundStyle(Color.borderPrimary)
-                    lines.foregroundStyle(Color.textTertiary)
-                        .mask(alignment: .leading) {
-                            Rectangle().frame(width: max(size.width - inset * 2, 0) * progress)
-                        }
-                }
-                .padding(inset)
-                .background(Color.bgCard)
+                // Its opening words, set small like a page seen from afar.
+                Text(words)
+                    .font(.custom("Newsreader-Regular", size: size.width > 160 ? 12 : 9))
+                    .foregroundStyle(progress > 0 ? Color.textSecondary : Color.textMuted)
+                    .multilineTextAlignment(.leading)
+                    .padding(min(Spacing.md, size.width * 0.1))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                    .background(Color.bgCard)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .accessibilityHidden(true)
     }
 
-    private var lines: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(0..<5, id: \.self) { index in
-                Rectangle().frame(height: 1.5)
-                if index < 4 { Spacer(minLength: 0) }
-            }
-        }
+    private var words: String {
+        String((item.previewText ?? ReadingDesk.about(item) ?? item.title).prefix(600))
     }
 
     private func fill(_ image: Image, _ size: CGSize) -> some View {

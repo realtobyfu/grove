@@ -1,0 +1,201 @@
+import CoreText
+import SwiftUI
+
+/// The top row of the Mac window, drawn by Grove instead of the system
+/// toolbar: plain icons on the page's own background. A page that has a row of
+/// its own, such as the reader, takes these controls into it, so there is only
+/// ever one row. Nil on iPhone and iPad, which use the system's bars.
+struct WindowChrome {
+    /// The height of the title bar, so icons line up with the window buttons.
+    var height: CGFloat
+    /// Room for the window buttons when nothing stands left of the page.
+    var leadingInset: CGFloat
+    var isSidebarShown: Bool
+    var isItemOpen: Bool
+    var isChatShown: Bool
+    var toggleSidebar: @MainActor () -> Void
+    var goBack: @MainActor () -> Void
+    var toggleChat: @MainActor () -> Void
+    var toggleDetails: @MainActor () -> Void
+
+    /// Used until the title bar has been measured, and in full screen.
+    static let defaultHeight: CGFloat = 32
+}
+
+private struct WindowChromeKey: EnvironmentKey {
+    static var defaultValue: WindowChrome? { nil }
+}
+
+extension EnvironmentValues {
+    var windowChrome: WindowChrome? {
+        get { self[WindowChromeKey.self] }
+        set { self[WindowChromeKey.self] = newValue }
+    }
+}
+
+/// The row above a page that has no row of its own.
+struct WindowBar: View {
+    @Environment(\.windowChrome) private var chrome
+
+    var body: some View {
+        if let chrome {
+            HStack(spacing: Spacing.xs) {
+                WindowBarLeading()
+                Spacer(minLength: 0)
+                WindowBarTrailing()
+            }
+            .padding(.trailing, Spacing.sm)
+            .frame(height: chrome.height)
+            .background(Color.bgPrimary)
+        }
+    }
+}
+
+/// The sidebar, when it is hidden, and the way back from an open piece.
+struct WindowBarLeading: View {
+    @Environment(\.windowChrome) private var chrome
+
+    var body: some View {
+        if let chrome {
+            HStack(spacing: Spacing.xs) {
+                if !chrome.isSidebarShown {
+                    BarIcon("Show Sidebar", systemImage: "sidebar.leading", action: chrome.toggleSidebar)
+                }
+                if chrome.isItemOpen {
+                    BarIcon("Back", systemImage: "chevron.left", action: chrome.goBack)
+                }
+            }
+            .padding(.leading, chrome.leadingInset)
+        }
+    }
+}
+
+/// Writing about the open piece, and chat. Everything else is in a menu.
+struct WindowBarTrailing: View {
+    @Environment(\.windowChrome) private var chrome
+
+    var body: some View {
+        if let chrome {
+            HStack(spacing: Spacing.xs) {
+                if chrome.isItemOpen {
+                    BarIcon("Write About This", systemImage: "square.and.pencil") {
+                        NotificationCenter.default.post(name: .groveOpenReflectMode, object: nil)
+                    }
+                }
+                BarIcon(
+                    chrome.isChatShown ? "Hide Chat" : "Show Chat",
+                    systemImage: chrome.isChatShown ? "bubble.left.fill" : "bubble.left",
+                    action: chrome.toggleChat
+                )
+            }
+        }
+    }
+}
+
+/// One plain icon: no circle and no fill, a soft wash under the pointer.
+struct BarIcon: View {
+    let title: String
+    let systemImage: String
+    let action: @MainActor () -> Void
+
+    init(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            BarIconLabel(systemImage: systemImage)
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
+/// The look of `BarIcon`, also for the label of a menu.
+struct BarIconLabel: View {
+    let systemImage: String
+    @State private var isHovering = false
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(isHovering ? Color.textPrimary : Color.textSecondary)
+            #if os(iOS)
+            .frame(width: LayoutDimensions.minTouchTarget, height: LayoutDimensions.minTouchTarget)
+            #else
+            .frame(width: 28, height: 26)
+            #endif
+            .background(
+                RoundedRectangle(cornerRadius: Radius.control)
+                    .fill(isHovering ? Color.bgCardHover : Color.clear)
+            )
+            .contentShape(Rectangle())
+            .onHover { isHovering = $0 }
+    }
+}
+
+/// The "…" beside a page's title. Holds what is not needed at every visit.
+struct PageMenu<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Menu {
+            content
+        } label: {
+            BarIconLabel(systemImage: "ellipsis")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More")
+    }
+}
+
+/// A page's name, once, in the page, with its menu at the end of the line.
+struct PageTitle<Accessory: View>: View {
+    let title: String
+    @ViewBuilder var menu: Accessory
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.lg) {
+            Text(title)
+                .font(.groveTitle)
+                .foregroundStyle(Color.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            menu
+        }
+    }
+}
+
+extension PageTitle where Accessory == EmptyView {
+    init(title: String) {
+        self.init(title: title) { EmptyView() }
+    }
+}
+
+/// The app's own typefaces on the Mac.
+///
+/// The Info.plist key names a folder inside the bundle, but the build copies
+/// the files beside the others, so the system found none and drew Helvetica.
+enum GroveFonts {
+    static func register() {
+        #if os(macOS)
+        let places: [String?] = [nil, "Fonts"]
+        for place in places {
+            let files = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: place) ?? []
+            for file in files {
+                // Fails when the system already has it, which is fine.
+                CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil)
+            }
+        }
+        #endif
+    }
+}

@@ -11,6 +11,8 @@ struct ItemReaderWebViewPanel: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
+    /// On the Mac this strip is also the top row of the window.
+    @Environment(\.windowChrome) private var chrome
     var focusTrigger: () -> Void
     /// Unified selection callback: fires with the selected text in EITHER
     /// mode (Reader or Original), nil when the selection is cleared.
@@ -118,12 +120,21 @@ struct ItemReaderWebViewPanel: View {
 
     /// Whether `control` keeps its own slot on the strip at the current width.
     private func onStrip(_ control: ReaderStripLayout.Control) -> Bool {
-        ReaderStripLayout.isOnStrip(control, in: stripTier)
+        guard chrome != nil else { return ReaderStripLayout.isOnStrip(control, in: stripTier) }
+        // The window's row keeps Reader and Original. Text size has its keys
+        // and its place in the menu, like the rest.
+        return control == .readerMode && stripTier != .minimal
     }
 
     /// Whether `control` has folded into the `…` menu at the current width.
     private func inMenu(_ control: ReaderStripLayout.Control) -> Bool {
-        ReaderStripLayout.isFoldedIntoMenu(control, in: stripTier)
+        guard chrome != nil else { return ReaderStripLayout.isFoldedIntoMenu(control, in: stripTier) }
+        switch control {
+        case .overviewLabel, .sizeControls: return false
+        case .reflect: return false // `WindowBarTrailing` has it.
+        case .fullScreen, .openInBrowser: return true
+        case .readerMode: return !onStrip(.readerMode)
+        }
     }
 
     /// The end of the item's own article, still unfinished. A followed link
@@ -146,8 +157,13 @@ struct ItemReaderWebViewPanel: View {
                 // Where-am-I cluster: the single root affordance, the page
                 // history when there is any, then the current host.
                 HStack(spacing: 0) {
-                    overviewButton
-                        .padding(.trailing, Spacing.md)
+                    if chrome != nil {
+                        WindowBarLeading()
+                            .padding(.trailing, Spacing.sm)
+                    } else {
+                        overviewButton
+                            .padding(.trailing, Spacing.md)
+                    }
 
                     // The history chevrons exist only once this reading
                     // session has actually navigated somewhere. The slot
@@ -194,10 +210,10 @@ struct ItemReaderWebViewPanel: View {
                 }
                 #endif
 
-                readerSettingsMenu
+                if chrome == nil { readerSettingsMenu }
 
                 if onStrip(.readerMode), showsReaderModeControl {
-                    Divider().frame(height: 12)
+                    if chrome == nil { Divider().frame(height: 12) }
 
                     readerModeControl
                 }
@@ -221,10 +237,20 @@ struct ItemReaderWebViewPanel: View {
                 if onStrip(.openInBrowser) {
                     openInBrowserButton
                 }
+
+                if chrome != nil {
+                    HStack(spacing: Spacing.xs) {
+                        WindowBarTrailing()
+                        readerSettingsMenu
+                    }
+                    .padding(.leading, Spacing.sm)
+                }
             }
-            .padding(.horizontal, Spacing.md)
-            .padding(.vertical, Spacing.xsm)
-            .background(Color.bgCard)
+            .padding(.leading, chrome == nil ? Spacing.md : 0)
+            .padding(.trailing, chrome == nil ? Spacing.md : Spacing.sm)
+            .padding(.vertical, chrome == nil ? Spacing.xsm : 0)
+            .frame(height: chrome?.height)
+            .background(chrome == nil ? Color.bgCard : Color.bgPrimary)
             .background {
                 // What the strip can seat depends on how wide the reading pane
                 // is, which changes with the sidebar, the inspector and the
@@ -236,7 +262,8 @@ struct ItemReaderWebViewPanel: View {
                 }
             }
             .animation(.easeOut(duration: 0.18), value: stripTier)
-            Divider()
+            // The reader's page has the row's own color, so no line between.
+            if chrome == nil || !showsReaderContent { Divider() }
 
             if vm.showFindBar && !showsReaderContent {
                 ItemReaderFindBar(vm: vm)
@@ -645,16 +672,20 @@ struct ItemReaderWebViewPanel: View {
 
     // MARK: - Toolbar Clusters
 
+    private func showOverview() {
+        vm.pendingNavigationURL = nil
+        vm.navigatedWebURL = nil
+        // A selection made in the web pane must not follow the user out:
+        // the overview would show the highlight bar over nothing.
+        vm.webSelectedText = nil
+        vm.webSelectionGeometry = nil
+        withAnimation(.easeOut(duration: 0.2)) { vm.showArticleWebView = false }
+    }
+
     /// The one persistent way out of the web pane and back to the item.
     private var overviewButton: some View {
         Button {
-            vm.pendingNavigationURL = nil
-            vm.navigatedWebURL = nil
-            // A selection made in the web pane must not follow the user out:
-            // the overview would show the highlight bar over nothing.
-            vm.webSelectedText = nil
-            vm.webSelectionGeometry = nil
-            withAnimation(.easeOut(duration: 0.2)) { vm.showArticleWebView = false }
+            showOverview()
         } label: {
             HStack(spacing: Spacing.xs) {
                 Image(systemName: "chevron.left")
@@ -950,6 +981,14 @@ struct ItemReaderWebViewPanel: View {
                 DeskMenuItems(item: vm.item) { finishing = vm.item }
             }
 
+            if let chrome {
+                Section {
+                    // Back leaves the piece, so its own page is reached here.
+                    Button("Overview", systemImage: "doc.text") { showOverview() }
+                    Button("Details", systemImage: "info.circle", action: chrome.toggleDetails)
+                }
+            }
+
             if inMenu(.reflect) || inMenu(.openInBrowser) || inMenu(.fullScreen) {
                 Section {
                     if inMenu(.reflect) {
@@ -1017,15 +1056,24 @@ struct ItemReaderWebViewPanel: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.textMuted)
-                #if os(iOS)
-                .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
-                #endif
-                .contentShape(Rectangle())
+            if chrome != nil {
+                BarIconLabel(systemImage: "ellipsis")
+            } else {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.textMuted)
+                    #if os(iOS)
+                    .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
+                    #endif
+                    .contentShape(Rectangle())
+            }
         }
+        #if os(macOS)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        #else
         .menuStyle(.borderlessButton)
+        #endif
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Reading settings")

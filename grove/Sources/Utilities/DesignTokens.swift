@@ -175,6 +175,16 @@ extension Font {
     @MainActor static let groveSerif = Font.custom("Newsreader-Regular", size: Platform.isIPad ? 15 : 16, relativeTo: .body)
     #endif
 
+    /// Newsreader 18pt (macOS/iPad), 19pt (iPhone) — What the user wrote, set
+    /// as the text of the page
+    #if os(macOS)
+    static let groveAnswer = Font.custom("Newsreader-Regular", size: 18)
+    static let groveAnswerPrompt = Font.custom("Newsreader-Italic", size: 18)
+    #else
+    @MainActor static let groveAnswer = Font.custom("Newsreader-Regular", size: Platform.isIPad ? 18 : 19, relativeTo: .body)
+    @MainActor static let groveAnswerPrompt = Font.custom("Newsreader-Italic", size: Platform.isIPad ? 18 : 19, relativeTo: .body)
+    #endif
+
     /// Newsreader Medium 16pt (macOS/iPad), 17pt (iPhone) — Row/entry titles in
     /// dense lists, where groveItemTitle (20pt) would dominate the row
     #if os(macOS)

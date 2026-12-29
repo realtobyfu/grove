@@ -45,7 +45,8 @@ struct BoardGridView: View {
             }
             .frame(maxWidth: Layout.maxGridWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Spacing.lg)
+            .padding(.horizontal, LayoutDimensions.contentPaddingH)
+            .padding(.vertical, Spacing.lg)
         }
     }
 

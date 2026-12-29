@@ -79,19 +79,13 @@ struct ContentView: View {
     #if os(macOS)
     @State private var window: NSWindow? = nil
     @State private var isFullScreen = false
+    @AppStorage("grove.sidebar.width") private var sidebarWidth = 240.0
     #endif
 
     var syncService: SyncService
 
-    /// Full screen over a reading surface means the page and nothing else: the
-    /// window toolbar retires, and the panel's own strip carries the way out.
-    private var hidesWindowToolbar: Bool {
-        #if os(macOS)
-        isFullScreen && viewModel.openedItem != nil
-            && (viewModel.isArticleWebViewActive || viewModel.isPDFReaderActive)
-        #else
-        false
-        #endif
+    private var isReadingSurface: Bool {
+        viewModel.openedItem != nil && (viewModel.isArticleWebViewActive || viewModel.isPDFReaderActive)
     }
 
     private var currentBoardID: UUID? {
@@ -124,13 +118,7 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var vm = viewModel
-        NavigationSplitView(columnVisibility: $vm.columnVisibility) {
-            SidebarView(selection: $vm.selection)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 248, max: 320)
-        } detail: {
-            detailZStack
-        }
-        .navigationSplitViewStyle(.balanced)
+        layout(sidebarSelection: $vm.selection)
         .frame(minWidth: 900, minHeight: 600)
         #if os(macOS)
         .background {
@@ -208,6 +196,55 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Window
+
+    #if os(macOS)
+    /// Sidebar and page side by side, up to the top edge of the window. The
+    /// system's split view would bring its glass panel and toolbar with it.
+    private func layout(sidebarSelection: Binding<SidebarItem?>) -> some View {
+        GeometryReader { proxy in
+            let titleBar = proxy.safeAreaInsets.top
+            let barHeight = titleBar > 0 && !isFullScreen ? titleBar : WindowChrome.defaultHeight
+            HStack(spacing: 0) {
+                if viewModel.isSidebarShown {
+                    SidebarView(
+                        selection: sidebarSelection,
+                        barHeight: barHeight,
+                        onHide: { viewModel.toggleSidebar() }
+                    )
+                    .frame(width: sidebarWidth)
+                    .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                    SidebarDivider(width: $sidebarWidth)
+                }
+                detailZStack
+                    .environment(\.windowChrome, chrome(barHeight: barHeight))
+                    .clipped()
+            }
+            .background(Color.bgPrimary)
+            .ignoresSafeArea(.container, edges: .top)
+        }
+    }
+
+    private func chrome(barHeight: CGFloat) -> WindowChrome {
+        let clearsWindowButtons = !viewModel.isSidebarShown && !isFullScreen
+        return WindowChrome(
+            height: barHeight,
+            leadingInset: clearsWindowButtons ? 76 : Spacing.sm,
+            isSidebarShown: viewModel.isSidebarShown,
+            isItemOpen: viewModel.openedItem != nil,
+            isChatShown: viewModel.rightRailMode == .dialectics,
+            toggleSidebar: { viewModel.toggleSidebar() },
+            goBack: { viewModel.openedItem = nil },
+            toggleChat: { viewModel.toggleChatPanel() },
+            toggleDetails: { viewModel.toggleInspector() }
+        )
+    }
+    #else
+    private func layout(sidebarSelection: Binding<SidebarItem?>) -> some View {
+        detailZStack
+    }
+    #endif
+
     // MARK: - Detail Layout
 
     private var detailZStack: some View {
@@ -222,73 +259,17 @@ struct ContentView: View {
     private var mainContentArea: some View {
         GeometryReader { geo in
             HStack(spacing: 0) {
-                detailContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    // The reader and the PDF pane carry the window's controls
+                    // in their own row.
+                    if !isReadingSurface { WindowBar() }
+                    detailContent
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
 
                 sidePanel(availableWidth: geo.size.width)
             }
         }
-        .toolbar {
-            if viewModel.openedItem != nil {
-                ToolbarItem(placement: .navigation) {
-                    Button {
-                        viewModel.openedItem = nil
-                    } label: {
-                        Label("Back", systemImage: "chevron.left")
-                    }
-                    .help("Back to list")
-                }
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                if viewModel.openedItem == nil {
-                    Button {
-                        NotificationCenter.default.post(name: .groveCaptureBar, object: nil)
-                    } label: {
-                        Label("Add a link or note", systemImage: "plus")
-                    }
-                    .help("Add a link or note (⌘N)")
-                }
-                Button {
-                    if viewModel.openedItem != nil {
-                        NotificationCenter.default.post(name: .groveOpenReflectMode, object: nil)
-                    } else {
-                        viewModel.toggleWritePanel()
-                    }
-                } label: {
-                    Image(systemName: viewModel.openedItem != nil
-                        ? "square.and.pencil"
-                        : (viewModel.showWritePanel ? "square.and.pencil.circle.fill" : "square.and.pencil"))
-                }
-                .help(viewModel.openedItem != nil ? "Reflect on this item" : viewModel.showWritePanel ? "Close Write Panel" : "Write a note")
-                chatToolbarButton
-                inspectorToolbarButton
-            }
-        }
-        #if os(macOS)
-        .toolbar(hidesWindowToolbar ? .hidden : .automatic, for: .windowToolbar)
-        #endif
-    }
-
-    private var chatToolbarButton: some View {
-        let chatShown = viewModel.rightRailMode == .dialectics
-        return Button {
-            viewModel.toggleChatPanel()
-        } label: {
-            Image(systemName: chatShown ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
-        }
-        .help(chatShown ? "Hide Chat" : "Show Chat")
-    }
-
-    private var inspectorToolbarButton: some View {
-        Button {
-            viewModel.toggleInspector()
-        } label: {
-            Image(systemName: "sidebar.trailing")
-        }
-        // Nothing to inspect means no rail at all, so the toggle has nothing
-        // to show — don't offer it.
-        .disabled(viewModel.inspectorItem == nil)
-        .help(viewModel.rightRailMode == .inspector ? "Hide Inspector" : "Show Inspector")
     }
 
     // MARK: - Overlays
@@ -492,6 +473,40 @@ struct ContentView: View {
         )
     }
 }
+
+#if os(macOS)
+/// The hairline beside the sidebar. Dragging it sets the sidebar's width.
+private struct SidebarDivider: View {
+    @Binding var width: Double
+    @State private var startWidth: Double?
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.borderPrimary)
+            .frame(width: 1)
+            .overlay {
+                Color.clear
+                    .frame(width: 9)
+                    .contentShape(Rectangle())
+                    .onHover { hovering in
+                        if hovering { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                    }
+                    .gesture(
+                        // Global, because the line moves under the pointer.
+                        DragGesture(coordinateSpace: .global)
+                            .onChanged { value in
+                                let start = startWidth ?? width
+                                startWidth = start
+                                width = min(max(start + Double(value.translation.width), 200), 320)
+                            }
+                            .onEnded { _ in startWidth = nil }
+                    )
+            }
+            .zIndex(1)
+            .accessibilityHidden(true)
+    }
+}
+#endif
 
 // MARK: - Placeholder View
 
