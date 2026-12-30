@@ -287,7 +287,7 @@ struct ContentViewNotificationHandlers: ViewModifier {
         withAnimation(RightRailMetrics.widthChange) { viewModel.showChatPanel = true }
         Task { @MainActor in
             // Shown at once; the opening words follow.
-            await service.startDiscussion(item: item, context: modelContext) { conversation in
+            _ = await service.startDiscussion(item: item, context: modelContext) { conversation in
                 viewModel.selectedConversation = conversation
             }
         }
