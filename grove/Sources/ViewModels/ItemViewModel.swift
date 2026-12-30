@@ -59,6 +59,7 @@ final class ItemViewModel {
             board = existing
         } else {
             board = Board(title: title)
+            board.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(board)
         }
 

@@ -66,7 +66,7 @@ final class BoardExportService {
                     }
                     md += "\n\n"
                     if let highlight = block.highlight, !highlight.isEmpty {
-                        md += "> \(highlight)\n\n"
+                        md += ExportService.quoted(highlight) + "\n\n"
                     }
                     md += block.content + "\n\n"
                 }

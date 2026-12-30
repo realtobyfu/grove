@@ -21,7 +21,7 @@ enum ItemExportAction {
             return
         }
         do {
-            try data.write(to: url)
+            try data.write(to: url, options: .atomic)
         } catch {
             presentFailure(message: error.localizedDescription)
         }

@@ -82,7 +82,7 @@ final class ExportService: ExportServiceProtocol {
                     md += "*Timestamp: \(Double(ts).formattedTimestamp)*\n\n"
                 }
                 if let highlight = block.highlight, !highlight.isEmpty {
-                    md += "> \(highlight)\n\n"
+                    md += quoted(highlight) + "\n\n"
                 }
                 md += block.content + "\n\n"
             }
@@ -106,8 +106,22 @@ final class ExportService: ExportServiceProtocol {
 
     // MARK: - Helpers
 
-    private static func sanitizeFilename(_ name: String) -> String {
+    /// A passage as a quote. Every line needs the sign, or a later paragraph
+    /// of it would read as the user's own words.
+    static func quoted(_ passage: String) -> String {
+        passage.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .map { $0.allSatisfy(\.isWhitespace) ? ">" : "> \($0)" }
+            .joined(separator: "\n")
+    }
+
+    /// One line, not hidden, and short enough for the disk, which takes 255
+    /// bytes. A note's title can be a whole paragraph.
+    static func sanitizeFilename(_ name: String) -> String {
         let invalidChars = CharacterSet(charactersIn: "/\\:*?\"<>|")
-        return name.components(separatedBy: invalidChars).joined(separator: "_")
+        var result = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .components(separatedBy: invalidChars).joined(separator: "_")
+        while result.utf8.count > 200 { result.removeLast() }
+        result = String(result.drop { $0 == "." || $0 == " " })
+        return result.isEmpty ? "Untitled" : result
     }
 }

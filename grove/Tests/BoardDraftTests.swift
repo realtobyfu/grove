@@ -195,4 +195,21 @@ struct BoardDraftContentTests {
         let board = Board(title: "Why?")
         #expect(board.groveURL.absoluteString == "grove://board/\(board.id.uuidString)")
     }
+
+    // MARK: - The other exports
+
+    @MainActor @Test func everyLineOfAPassageIsQuoted() {
+        #expect(ExportService.quoted("One.\n\nTwo.") == "> One.\n>\n> Two.")
+        #expect(ExportService.quoted("One.") == "> One.")
+    }
+
+    @MainActor @Test func anExportedFileHasANameTheDiskTakes() {
+        #expect(ExportService.sanitizeFilename("A/B: why?") == "A_B_ why_")
+        #expect(ExportService.sanitizeFilename("One\n two") == "One two")
+        #expect(ExportService.sanitizeFilename("...") == "Untitled")
+        #expect(ExportService.sanitizeFilename(".hidden") == "hidden")
+        let long = ExportService.sanitizeFilename(String(repeating: "\u{8AAD}", count: 300))
+        #expect(!long.isEmpty)
+        #expect(long.utf8.count <= 200)
+    }
 }
