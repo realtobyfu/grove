@@ -415,7 +415,8 @@ enum ReaderTemplate {
     }
 
     /// Throttled scroll listener posting a 0–1 reading fraction to
-    /// `readingProgress`.
+    /// `readingProgress`, or 2 once for an article that fits on one screen
+    /// (see `ReadingDesk.progressToStore`).
     static let progressReporterJS = """
     (function() {
         var lastSent = -1;
@@ -423,6 +424,7 @@ enum ReaderTemplate {
         function send() {
             var doc = document.documentElement;
             var max = doc.scrollHeight - window.innerHeight;
+            if (max <= 0 && lastSent === 2) { return; }
             var f = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
             if (Math.abs(f - lastSent) >= 0.005) {
                 lastSent = f;
@@ -434,14 +436,14 @@ enum ReaderTemplate {
             timer = setTimeout(function() { timer = null; send(); }, 250);
         }, { passive: true });
         window.addEventListener('pagehide', send);
-        // An article that fits on one screen never scrolls, so showing it is
-        // reaching its end. Only the app's own page: a live site may scroll
+        // An article that fits on one screen never scrolls, so nothing tells
+        // whether it was read. Only the app's own page: a live site may scroll
         // inside an element and look just as short.
         window.addEventListener('load', function() {
             var max = document.documentElement.scrollHeight - window.innerHeight;
             if (max <= 0 && document.querySelector('.grove-content')) {
-                lastSent = 1;
-                window.webkit.messageHandlers.readingProgress.postMessage(1);
+                lastSent = 2;
+                window.webkit.messageHandlers.readingProgress.postMessage(2);
             }
         });
     })();

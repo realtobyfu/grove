@@ -123,6 +123,10 @@ struct iPadRootView: View {
         } detail: {
             NavigationStack(path: $detailPath) {
                 primaryContent
+                    // Inside the stack: outside it, `detailPath` finds no page.
+                    .navigationDestination(for: DetailRoute.self) { route in
+                        detailDestination(for: route)
+                    }
                     // Today's toolbar search posts this; the search sheet lives here.
                     .onReceive(NotificationCenter.default.publisher(for: .groveToggleSearch)) { _ in
                         searchInitialQuery = nil
@@ -130,9 +134,6 @@ struct iPadRootView: View {
                     }
             }
             .environment(readerCoordinator)
-            .navigationDestination(for: DetailRoute.self) { route in
-                detailDestination(for: route)
-            }
         }
         .navigationSplitViewStyle(.balanced)
         .background { navigationShortcuts }

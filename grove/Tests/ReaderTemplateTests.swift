@@ -427,6 +427,18 @@ struct ReaderTemplateTests {
         #expect(try harness.messages(for: "readingProgress") as? [Double] == [0.25, 1])
     }
 
+    @Test func anArticleThatFitsOnOneScreenSaysSoOnce() throws {
+        let harness = try ReaderJSHarness()
+        try harness.installMessageHandler("readingProgress")
+        try harness.run("document.documentElement.scrollHeight = window.innerHeight;")
+        try harness.run("document.querySelector = function() { return {}; };")
+        try harness.run(ReaderTemplate.progressReporterJS)
+
+        try harness.dispatch("load", on: "window")
+        try harness.dispatch("pagehide", on: "window")
+        #expect(try harness.messages(for: "readingProgress") as? [Double] == [2])
+    }
+
     // MARK: - Load gating (ReaderModeSupport)
 
     @Test(arguments: [
