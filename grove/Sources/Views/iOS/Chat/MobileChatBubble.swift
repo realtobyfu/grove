@@ -3,7 +3,7 @@ import SwiftData
 
 /// Individual chat message bubble with role-based styling.
 /// User messages right-aligned (dark bg), assistant left-aligned (light bg).
-/// Detects [[wiki-links]] in content and renders them as underlined text.
+/// Assistant messages are rendered as Markdown, like the Mac's.
 /// Long-press on assistant messages shows action sheet (Save as Reflection, Note, Copy).
 struct MobileChatBubble: View {
     let message: ChatMessage
@@ -17,8 +17,7 @@ struct MobileChatBubble: View {
             }
 
             VStack(alignment: message.role == .user ? .trailing : .leading, spacing: Spacing.xs) {
-                wikiLinkContent
-                    .font(.groveBody)
+                messageText
                     .foregroundStyle(message.role == .user ? Color.textInverse : Color.textPrimary)
                     .textSelection(.enabled)
 
@@ -68,52 +67,14 @@ struct MobileChatBubble: View {
         }
     }
 
-    // MARK: - Wiki-link rendering
-
-    /// Renders content with [[wiki-links]] as underlined text.
+    /// Replies are Markdown. What the user typed is shown as typed.
     @ViewBuilder
-    private var wikiLinkContent: some View {
-        let segments = parseWikiLinks(message.content)
-        if segments.contains(where: { $0.isLink }) {
-            segments.reduce(Text("")) { result, segment in
-                segment.isLink
-                    ? Text("\(result)\(Text(segment.text).underline())")
-                    : Text("\(result)\(segment.text)")
-            }
+    private var messageText: some View {
+        if message.role == .assistant {
+            MarkdownTextView(markdown: message.content)
         } else {
             Text(message.content)
+                .font(.groveBody)
         }
-    }
-
-    private struct TextSegment {
-        let text: String
-        let isLink: Bool
-    }
-
-    private func parseWikiLinks(_ content: String) -> [TextSegment] {
-        var segments: [TextSegment] = []
-        var remaining = content[content.startIndex...]
-
-        while let openRange = remaining.range(of: "[[") {
-            if remaining.startIndex < openRange.lowerBound {
-                segments.append(TextSegment(text: String(remaining[remaining.startIndex..<openRange.lowerBound]), isLink: false))
-            }
-
-            let afterOpen = openRange.upperBound
-            if let closeRange = remaining[afterOpen...].range(of: "]]") {
-                let linkTitle = String(remaining[afterOpen..<closeRange.lowerBound])
-                segments.append(TextSegment(text: linkTitle, isLink: true))
-                remaining = remaining[closeRange.upperBound...]
-            } else {
-                segments.append(TextSegment(text: String(remaining[openRange.lowerBound...]), isLink: false))
-                return segments
-            }
-        }
-
-        if !remaining.isEmpty {
-            segments.append(TextSegment(text: String(remaining), isLink: false))
-        }
-
-        return segments
     }
 }

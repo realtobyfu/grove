@@ -42,11 +42,10 @@ actor FallbackLLMProvider: LLMProvider {
         )
     }
 
+    /// Only what the first provider can do. If the second one's tools counted,
+    /// every chat would go to it, and "on-device first" would not be true.
     var supportsNativeTools: Bool {
-        get async {
-            if await primary.supportsNativeTools { return true }
-            return await fallback.supportsNativeTools
-        }
+        get async { await primary.supportsNativeTools }
     }
 
     func completeChat(messages: [ChatTurn], tools: [LLMToolSpec], service: String) async -> LLMChatResponse? {

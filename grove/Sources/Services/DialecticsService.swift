@@ -23,10 +23,21 @@ protocol DialecticsServiceProtocol {
 @MainActor
 @Observable
 final class DialecticsService: DialecticsServiceProtocol {
-    private let provider: LLMProvider
-    var isGenerating = false
+    @ObservationIgnored private var provider: LLMProvider
+    /// The provider was handed in, so Settings does not replace it.
+    @ObservationIgnored private let hasFixedProvider: Bool
+    private let turns: ChatTurns
+    /// Why the turn under way got no reply. Shown once the turn is over.
+    @ObservationIgnored private var turnError: String?
     var streamingText = ""
-    var lastError: String?
+
+    /// Whether any conversation is waiting for a reply.
+    var isGenerating: Bool { turns.isAnyRunning }
+    /// Why the latest reply failed, in whichever conversation.
+    var lastError: String? { turns.latestError }
+
+    func isGenerating(in conversation: Conversation) -> Bool { turns.isRunning(conversation.id) }
+    func error(in conversation: Conversation) -> String? { turns.error(for: conversation.id) }
 
     /// Shared by default because a conversation's turn can run on a different
     /// service instance from the one its chat view holds, and views come and go.
@@ -37,11 +48,27 @@ final class DialecticsService: DialecticsServiceProtocol {
     private static let keepRecentMessages = 10
 
     init(
-        provider: LLMProvider = LLMServiceConfig.makeProvider(),
-        boardProposals: BoardProposalStore? = nil
+        provider: LLMProvider? = nil,
+        boardProposals: BoardProposalStore? = nil,
+        turns: ChatTurns? = nil
     ) {
-        self.provider = provider
+        self.provider = provider ?? LLMServiceConfig.makeProvider()
+        self.hasFixedProvider = provider != nil
+        self.turns = turns ?? .shared
         self.boardProposals = boardProposals ?? .shared
+    }
+
+    /// Chat views keep their service, so a change in Settings has to reach it
+    /// before the next message.
+    private func useCurrentProvider() {
+        if !hasFixedProvider { provider = LLMServiceConfig.makeProvider() }
+    }
+
+    /// Whether the conversation is still there. The user can delete it while a
+    /// reply is on its way, and a deleted model must not be touched.
+    private static func exists(_ conversationID: UUID, in context: ModelContext) -> Bool {
+        let descriptor = FetchDescriptor<Conversation>(predicate: #Predicate { $0.id == conversationID })
+        return ((try? context.fetchCount(descriptor)) ?? 0) > 0
     }
 
     // MARK: - System Prompt
@@ -115,10 +142,10 @@ final class DialecticsService: DialecticsServiceProtocol {
         conversation: Conversation,
         context: ModelContext
     ) async -> ChatMessage? {
-        guard !isGenerating else { return nil }
-        isGenerating = true
+        let conversationID = conversation.id
+        guard turns.begin(conversationID) else { return nil }
         streamingText = ""
-        lastError = nil
+        turnError = nil
 
         // Save user message
         let userMsg = ChatMessage(
@@ -132,13 +159,16 @@ final class DialecticsService: DialecticsServiceProtocol {
         conversation.updatedAt = .now
         try? context.save()
 
-        // Build message history for LLM
-        let turns = buildTurns(for: conversation, context: context)
+        guard LLMServiceConfig.isEnabled else {
+            turns.finish(conversationID, error: "AI is turned off in Settings.")
+            return nil
+        }
+        useCurrentProvider()
 
         // Run agentic loop — native tool calling when the provider supports it,
         // prompt-based JSON tool calls otherwise.
         let tools = KnowledgeBaseTools(modelContext: context, conversationID: conversation.id)
-        var currentTurns = turns
+        var currentTurns = buildTurns(for: conversation, context: context)
         var assistantContent: String?
 
         if await provider.supportsNativeTools {
@@ -157,6 +187,11 @@ final class DialecticsService: DialecticsServiceProtocol {
             )
         }
 
+        guard Self.exists(conversationID, in: context) else {
+            turns.finish(conversationID)
+            return nil
+        }
+
         // Published after the loop so the card arrives with the reply, not
         // above it, and anchored to that reply once it is saved.
         let proposal = tools.boardProposal
@@ -165,10 +200,7 @@ final class DialecticsService: DialecticsServiceProtocol {
             if let proposal {
                 boardProposals.set(proposal)
             }
-            if lastError == nil {
-                lastError = "Unable to generate a response. Try again."
-            }
-            isGenerating = false
+            turns.finish(conversationID, error: turnError ?? "Unable to generate a response. Try again.")
             return nil
         }
 
@@ -200,7 +232,7 @@ final class DialecticsService: DialecticsServiceProtocol {
             }
         }
 
-        isGenerating = false
+        turns.finish(conversationID)
         return assistantMsg
     }
 
@@ -215,6 +247,7 @@ final class DialecticsService: DialecticsServiceProtocol {
         conversation: Conversation,
         context: ModelContext
     ) async -> String? {
+        let conversationID = conversation.id
         // The persisted system prompt carries prompt-based tool instructions;
         // swap them for a short note so the model uses native tools instead.
         turns = turns.map { turn in
@@ -236,9 +269,11 @@ final class DialecticsService: DialecticsServiceProtocol {
                 tools: KnowledgeBaseTools.toolSpecs,
                 service: "dialectics"
             ) else {
-                lastError = await provider.lastError?.userMessage
+                turnError = await provider.lastError?.userMessage
                 return nil
             }
+
+            guard Self.exists(conversationID, in: context) else { return nil }
 
             guard !response.toolCalls.isEmpty else {
                 let content = response.content?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -266,6 +301,7 @@ final class DialecticsService: DialecticsServiceProtocol {
 
                 let toolResult = await tools.fulfill(toolName: call.name, args: call.stringArguments)
                     ?? "Tool \"\(call.name)\" returned no results."
+                guard Self.exists(conversationID, in: context) else { return nil }
 
                 let toolResultMsg = ChatMessage(
                     role: .tool,
@@ -287,7 +323,7 @@ final class DialecticsService: DialecticsServiceProtocol {
         if let content = result?.content.trimmingCharacters(in: .whitespacesAndNewlines), !content.isEmpty {
             return content
         }
-        lastError = await provider.lastError?.userMessage
+        turnError = await provider.lastError?.userMessage
         return nil
     }
 
@@ -299,14 +335,16 @@ final class DialecticsService: DialecticsServiceProtocol {
         conversation: Conversation,
         context: ModelContext
     ) async -> String? {
+        let conversationID = conversation.id
         var assistantContent: String?
 
         for _ in 0..<Self.maxToolRounds {
             guard let result = await provider.completeChat(messages: currentTurns, service: "dialectics") else {
-                lastError = await provider.lastError?.userMessage
+                turnError = await provider.lastError?.userMessage
                 break
             }
 
+            guard Self.exists(conversationID, in: context) else { return nil }
             let content = result.content.trimmingCharacters(in: .whitespacesAndNewlines)
 
             // Check if response contains a tool call
@@ -326,6 +364,7 @@ final class DialecticsService: DialecticsServiceProtocol {
                 // Fulfill tool call
                 let toolResult = await tools.fulfill(toolName: toolCall.name, args: toolCall.args)
                     ?? "Tool \"\(toolCall.name)\" returned no results."
+                guard Self.exists(conversationID, in: context) else { return nil }
 
                 // Save tool result (hidden)
                 let toolResultMsg = ChatMessage(
@@ -351,7 +390,7 @@ final class DialecticsService: DialecticsServiceProtocol {
         }
 
         // If no response from loop, try one last direct call
-        if assistantContent == nil && lastError == nil {
+        if assistantContent == nil && turnError == nil {
             let fallbackResult = await provider.completeChat(messages: currentTurns, service: "dialectics")
             if let content = fallbackResult?.content.trimmingCharacters(in: .whitespacesAndNewlines) {
                 // Check if fallback also returned a tool call — execute it one more time
@@ -367,7 +406,7 @@ final class DialecticsService: DialecticsServiceProtocol {
                 }
             }
             if assistantContent == nil {
-                lastError = await provider.lastError?.userMessage
+                turnError = await provider.lastError?.userMessage
             }
         }
 
@@ -376,9 +415,11 @@ final class DialecticsService: DialecticsServiceProtocol {
             currentTurns.append(ChatTurn(role: "assistant", content: content))
             currentTurns.append(ChatTurn(role: "user", content: "Please respond in natural language. Do not output a tool_call JSON."))
             let retryResult = await provider.completeChat(messages: currentTurns, service: "dialectics")
-            if let retryContent = retryResult?.content.trimmingCharacters(in: .whitespacesAndNewlines),
-               !looksLikeToolCall(retryContent) {
-                assistantContent = retryContent
+            let retryContent = retryResult?.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Better an error than a reply in JSON.
+            assistantContent = retryContent.flatMap { looksLikeToolCall($0) ? nil : $0 }
+            if assistantContent == nil {
+                turnError = await provider.lastError?.userMessage
             }
         }
 
@@ -388,6 +429,8 @@ final class DialecticsService: DialecticsServiceProtocol {
     // MARK: - Title Generation
 
     func generateTitle(for conversation: Conversation, context: ModelContext) async {
+        let conversationID = conversation.id
+        guard Self.exists(conversationID, in: context) else { return }
         let visibleMsgs = conversation.visibleMessages.prefix(6)
         let transcript = visibleMsgs.map { "\($0.role.rawValue): \($0.content.prefix(200))" }.joined(separator: "\n")
 
@@ -398,7 +441,8 @@ final class DialecticsService: DialecticsServiceProtocol {
         )
 
         if let title = result?.content.trimmingCharacters(in: .whitespacesAndNewlines),
-           !title.isEmpty, title.count < 60 {
+           !title.isEmpty, title.count < 60,
+           Self.exists(conversationID, in: context) {
             conversation.title = title.replacingOccurrences(of: "\"", with: "")
             try? context.save()
         }
@@ -537,7 +581,14 @@ final class DialecticsService: DialecticsServiceProtocol {
     // MARK: - Item-Anchored Conversation
 
     /// Creates a conversation anchored to a single item and generates an opening assistant message.
-    func startDiscussion(item: Item, context: ModelContext) async -> Conversation {
+    /// `onStart` gets the conversation before that message is written, so it can
+    /// be shown while the reader waits. Nil when it was deleted meanwhile.
+    @discardableResult
+    func startDiscussion(
+        item: Item,
+        context: ModelContext,
+        onStart: ((Conversation) -> Void)? = nil
+    ) async -> Conversation? {
         let conversation = startConversation(
             trigger: .userInitiated,
             seedItems: [item],
@@ -545,8 +596,14 @@ final class DialecticsService: DialecticsServiceProtocol {
             context: context
         )
         // Title the conversation immediately so it's identifiable
-        conversation.title = "Discuss: \(item.title)"
+        let itemTitle = item.title
+        conversation.title = "Discuss: \(itemTitle)"
         try? context.save()
+
+        let conversationID = conversation.id
+        _ = turns.begin(conversationID)
+        defer { turns.finish(conversationID) }
+        onStart?(conversation)
 
         // Generate opening message from assistant
         let openingPrompt = """
@@ -559,14 +616,19 @@ final class DialecticsService: DialecticsServiceProtocol {
         """
 
         let itemContext = buildSeedContext(items: [item])
-        let result = await provider.complete(
-            system: openingPrompt,
-            user: itemContext,
-            service: "dialectics"
-        )
+        var result: LLMCompletionResult?
+        if LLMServiceConfig.isEnabled {
+            useCurrentProvider()
+            result = await provider.complete(
+                system: openingPrompt,
+                user: itemContext,
+                service: "dialectics"
+            )
+        }
+        guard Self.exists(conversationID, in: context) else { return nil }
 
         let openingContent = result?.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? "Let's explore your note on \"\(item.title)\". What aspect interests you most, or what made you save this?"
+            ?? "Let's talk about \"\(itemTitle)\". What aspect interests you most, or what made you save this?"
 
         // Extract any wiki-link references from the opening
         let referencedIDs = extractReferencedItemIDs(from: openingContent, context: context)
@@ -607,6 +669,7 @@ final class DialecticsService: DialecticsServiceProtocol {
         item.reflections.append(block)
         conversation.createdReflections.append(block)
         item.chatTextIDs.insert(block.id)
+        ReadingCapture.promoteAfterWriting(item, in: context)
         try? context.save()
         WikiLinkSync.sync(item: item, content: content, modelContext: context)
         return block
@@ -657,7 +720,7 @@ final class DialecticsService: DialecticsServiceProtocol {
     /// The board waiting for the user's decision. Nil during a reply, so the
     /// user cannot act on it while the model is mid-turn.
     func pendingBoardProposal(for conversation: Conversation) -> BoardProposal? {
-        guard !isGenerating else { return nil }
+        guard !turns.isRunning(conversation.id) else { return nil }
         return boardProposals.proposal(for: conversation.id)
     }
 
@@ -697,8 +760,9 @@ final class DialecticsService: DialecticsServiceProtocol {
         return board
     }
 
-    /// Forgets a deleted conversation's pending proposal.
+    /// Forgets a deleted conversation's pending proposal, and its turn.
     static func discardBoardProposal(forConversationID conversationID: UUID) {
+        ChatTurns.shared.forget(conversationID)
         BoardProposalStore.shared.remove(for: conversationID)
     }
 
@@ -741,6 +805,8 @@ final class DialecticsService: DialecticsServiceProtocol {
         context.insert(connection)
         source.outgoingConnections.append(connection)
         target.incomingConnections.append(connection)
+        ReadingCapture.promoteAfterWriting(source, in: context)
+        ReadingCapture.promoteAfterWriting(target, in: context)
         try? context.save()
         return connection
     }

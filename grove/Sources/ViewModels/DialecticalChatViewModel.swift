@@ -75,8 +75,10 @@ final class DialecticalChatViewModel {
     }
 
     func sendMessage(to conversation: Conversation) {
-        let text = inputText.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
+        let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Return also gets here while a reply is on its way. The words stay in
+        // the field until they can be sent.
+        guard !text.isEmpty, !dialecticsService.isGenerating else { return }
         inputText = ""
 
         Task {
@@ -117,8 +119,9 @@ final class DialecticalChatViewModel {
         guard referenced.count >= 2 else { return }
 
         _ = dialecticsService.createConnection(
-            sourceTitle: referenced[0].title,
-            targetTitle: referenced[1].title,
+            // By id: two pieces can have the same title.
+            sourceTitle: referenced[0].id.uuidString,
+            targetTitle: referenced[1].id.uuidString,
             type: type,
             context: modelContext
         )
@@ -161,10 +164,7 @@ final class DialecticalChatViewModel {
 
     func prepareConversationListPopover(selectedConversation: Conversation?) {
         conversationListQuery = ""
-        syncConversationListSelection(
-            preferredID: selectedConversation?.id,
-            conversations: []  // Will be re-synced on onChange
-        )
+        conversationListSelectionID = selectedConversation?.id
     }
 
     func syncConversationListSelection(

@@ -112,6 +112,8 @@ enum LLMError: Error, Equatable, Sendable {
             return "Invalid API URL."
         case .networkError:
             return "Could not reach the AI service."
+        case .serverError(statusCode: 429):
+            return "The AI service is busy. Try again in a minute."
         case .serverError(let statusCode):
             return "The AI service returned an error (HTTP \(statusCode))."
         case .emptyResponse:

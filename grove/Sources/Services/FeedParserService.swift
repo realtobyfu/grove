@@ -16,9 +16,19 @@ final class FeedParserService: NSObject, XMLParserDelegate {
         return parser.parseData(data)
     }
 
+    /// The feed's own name. Nil for a page that is not a feed.
+    static func feedTitle(in data: Data) -> String? {
+        let parser = FeedParserService()
+        _ = parser.parseData(data)
+        return parser.feedTitle.isEmpty ? nil : parser.feedTitle
+    }
+
     // MARK: - State
 
     private var articles: [FeedArticle] = []
+    private var feedTitle = ""
+    /// Elements that are open, outermost first.
+    private var openElements: [String] = []
     private var currentElement = ""
     private var currentText = ""
 
@@ -56,6 +66,8 @@ final class FeedParserService: NSObject, XMLParserDelegate {
     ) {
         currentElement = elementName.lowercased()
         currentText = ""
+        let isInsidePiece = Self.isPiece(openElements.last)
+        openElements.append(currentElement)
 
         switch currentElement {
         case "item":
@@ -66,7 +78,7 @@ final class FeedParserService: NSObject, XMLParserDelegate {
             isAtomFeed = true
             resetArticleFields()
         case "link":
-            if isInItem && isAtomFeed {
+            if isInItem && isAtomFeed && isInsidePiece {
                 // Atom <link href="..." />
                 if let href = attributeDict["href"] {
                     let rel = attributeDict["rel"] ?? "alternate"
@@ -110,18 +122,31 @@ final class FeedParserService: NSObject, XMLParserDelegate {
     ) {
         let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
         let element = elementName.lowercased()
+        if !openElements.isEmpty { openElements.removeLast() }
+        let parent = openElements.last
+
+        if element == "title", feedTitle.isEmpty, parent == "channel" || parent == "feed" {
+            feedTitle = Self.decodeEntities(trimmed)
+        }
 
         if isInItem {
             switch element {
             case "title":
-                articleTitle = trimmed
+                // Not the title of the feed an Atom entry was taken from.
+                if Self.isPiece(parent) { articleTitle = Self.decodeEntities(trimmed) }
             case "link":
                 if !isAtomFeed && !trimmed.isEmpty {
                     articleURL = trimmed
                 }
+            case "guid":
+                // Some feeds give a piece's address only here.
+                if articleURL.isEmpty && trimmed.lowercased().hasPrefix("http") {
+                    articleURL = trimmed
+                }
             case "description", "summary", "content":
-                if articleDescription.isEmpty || element == "content" {
-                    articleDescription = Self.stripHTML(trimmed)
+                let text = Self.stripHTML(trimmed)
+                if articleDescription.isEmpty || (element == "content" && !text.isEmpty) {
+                    articleDescription = text
                 }
             case "pubdate", "published", "updated", "dc:date":
                 if articlePubDate.isEmpty {
@@ -132,6 +157,8 @@ final class FeedParserService: NSObject, XMLParserDelegate {
                     articleAuthor = trimmed
                 }
             case "item", "entry":
+                // Short posts often have no title; they go by how they start.
+                if articleTitle.isEmpty { articleTitle = Self.openingWords(of: articleDescription) }
                 if !articleTitle.isEmpty && !articleURL.isEmpty {
                     let article = FeedArticle(
                         title: articleTitle,
@@ -176,13 +203,7 @@ final class FeedParserService: NSObject, XMLParserDelegate {
 
     private static func stripHTML(_ string: String) -> String {
         let stripped = string.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        let decoded = stripped
-            .replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'")
-            .replacingOccurrences(of: "&nbsp;", with: " ")
+        let decoded = decodeEntities(stripped)
         // Tag-heavy markup leaves runs of blank lines and indentation behind;
         // collapse them so descriptions read as prose, not layout debris.
         return decoded
@@ -190,6 +211,39 @@ final class FeedParserService: NSObject, XMLParserDelegate {
             .replacingOccurrences(of: " ?\\n ?", with: "\n", options: .regularExpression)
             .replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func isPiece(_ element: String?) -> Bool {
+        element == "item" || element == "entry"
+    }
+
+    private static let namedEntities = [
+        "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "hellip": "…",
+        "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "ndash": "–", "mdash": "—",
+    ]
+
+    /// Entities that are still there after the XML was read, because the feed
+    /// wrote its text as HTML. `&amp;` goes last, so nothing is decoded twice.
+    static func decodeEntities(_ string: String) -> String {
+        guard string.contains("&") else { return string }
+        var decoded = string
+        for (name, character) in namedEntities {
+            decoded = decoded.replacingOccurrences(of: "&\(name);", with: character)
+        }
+        for match in decoded.matches(of: /&#([xX]?)([0-9A-Fa-f]{1,6});/).reversed() {
+            guard let code = UInt32(match.2, radix: match.1.isEmpty ? 10 : 16),
+                  code >= 32, let scalar = Unicode.Scalar(code) else { continue }
+            decoded.replaceSubrange(match.range, with: String(Character(scalar)))
+        }
+        return decoded.replacingOccurrences(of: "&amp;", with: "&")
+    }
+
+    private static func openingWords(of text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        guard line.count > 80 else { return line }
+        let cut = line.prefix(80)
+        let end = cut.lastIndex(of: " ") ?? cut.endIndex
+        return String(cut[..<end]) + "…"
     }
 
     private static let dateFormatters: [DateFormatter] = {

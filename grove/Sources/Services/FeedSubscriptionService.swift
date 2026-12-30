@@ -39,6 +39,15 @@ enum FeedSubscriptionService {
         source.isUserSubscribed = true
         source.errorCount = 0
         try? context.save()
+        fetchFirstPieces(of: source, in: context)
+    }
+
+    /// Following a feed shows its pieces at once, from every place that
+    /// offers it, instead of at the next refresh.
+    private static func fetchFirstPieces(of source: FeedSource, in context: ModelContext) {
+        guard !TestHost.isActive else { return }
+        let id = source.id
+        Task { await FeedFetchService.shared.fetchNow(sourceID: id, in: context) }
     }
 
     /// Subscribes by feed URL, reusing an existing source (matched on a
@@ -50,9 +59,9 @@ enum FeedSubscriptionService {
         title: String? = nil,
         in context: ModelContext
     ) -> FeedSource {
-        let normalized = CaptureService.normalizedURLString(feedURL)
+        let key = feedKey(feedURL)
         let existing = (try? context.fetch(FetchDescriptor<FeedSource>()))?
-            .first { CaptureService.normalizedURLString($0.feedURL) == normalized }
+            .first { feedKey($0.feedURL) == key }
 
         if let existing {
             if let title, existing.title == nil { existing.title = title }
@@ -70,20 +79,43 @@ enum FeedSubscriptionService {
         )
         context.insert(source)
         try? context.save()
+        fetchFirstPieces(of: source, in: context)
         return source
+    }
+
+    // MARK: - Addresses
+
+    /// The web address to load for what the user typed, or what a page or an
+    /// older version stored. The app cannot load plain http, so those are asked
+    /// for over https. Nil when it is no web address.
+    nonisolated static func feedAddress(_ raw: String) -> URL? {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "feed://site/rss" and "feed:https://site/rss" are links to a feed.
+        if text.lowercased().hasPrefix("feed:") {
+            text = String(text.dropFirst(5))
+            if text.hasPrefix("//") { text = "https:" + text }
+        }
+        if !text.contains("://") { text = "https://" + text }
+        guard var parts = URLComponents(string: text),
+              let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = parts.host, !host.isEmpty else { return nil }
+        if scheme == "http", parts.port == nil { parts.scheme = "https" }
+        return parts.url
+    }
+
+    /// The same for every spelling of one feed's address.
+    nonisolated static func feedKey(_ address: String) -> String {
+        var key = CaptureService.normalizedURLString(address)
+        for prefix in ["https://", "http://", "www."] where key.hasPrefix(prefix) {
+            key = String(key.dropFirst(prefix.count))
+        }
+        return key.hasSuffix("/") ? String(key.dropLast()) : key
     }
 
     /// Validates a user-entered feed URL (fetch + parse) and subscribes on
     /// success. Network + parsing live here rather than in the view.
     static func validateAndAdd(urlString: String, in context: ModelContext) async -> Result<FeedSource, AddFeedError> {
-        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-        guard let url = URL(string: candidate),
-              let scheme = url.scheme?.lowercased(),
-              ["http", "https"].contains(scheme),
-              let host = url.host, !host.isEmpty else {
-            return .failure(.invalidURL)
-        }
+        guard let url = feedAddress(urlString) else { return .failure(.invalidURL) }
 
         var request = URLRequest(url: url)
         request.setValue("Grove/1.0", forHTTPHeaderField: "User-Agent")
@@ -99,13 +131,13 @@ enum FeedSubscriptionService {
             // Not a feed — likely a blog or site homepage. Following someone's
             // blog by pasting its plain URL is the common case, so discover the
             // site's feed instead of rejecting.
-            return await addByDiscoveringFeed(fromPage: data, pageURL: url, in: context)
+            return await addByDiscoveringFeed(fromPage: data, pageURL: httpResponse.url ?? url, in: context)
         }
 
         let source = subscribe(
             feedURL: url.absoluteString,
             domain: domainFrom(url.absoluteString),
-            title: FeedFetchService.extractFeedTitle(from: data),
+            title: FeedParserService.feedTitle(in: data),
             in: context
         )
         return .success(source)
@@ -161,7 +193,7 @@ enum FeedSubscriptionService {
     ) async -> Result<FeedSource, AddFeedError> {
         var candidates: [String] = []
 
-        if let html = String(data: data, encoding: .utf8) {
+        if let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
             candidates += advertisedFeedURLs(in: html, baseURL: pageURL)
         }
 
@@ -174,7 +206,7 @@ enum FeedSubscriptionService {
 
         var seen = Set<String>()
         for candidate in candidates where seen.insert(candidate).inserted {
-            guard let url = URL(string: candidate) else { continue }
+            guard let url = feedAddress(candidate) else { continue }
 
             var request = URLRequest(url: url)
             request.setValue("Grove/1.0", forHTTPHeaderField: "User-Agent")
@@ -190,7 +222,7 @@ enum FeedSubscriptionService {
             let source = subscribe(
                 feedURL: url.absoluteString,
                 domain: domainFrom(pageURL.absoluteString),
-                title: FeedFetchService.extractFeedTitle(from: feedData),
+                title: FeedParserService.feedTitle(in: feedData),
                 in: context
             )
             return .success(source)
@@ -201,7 +233,7 @@ enum FeedSubscriptionService {
 
     /// RSS/Atom `<link>` hrefs advertised in a page's HTML, resolved against
     /// the page URL, in document order.
-    private static func advertisedFeedURLs(in html: String, baseURL: URL) -> [String] {
+    nonisolated static func advertisedFeedURLs(in html: String, baseURL: URL) -> [String] {
         let pattern = #"<link[^>]*type\s*=\s*["'](?:application/rss\+xml|application/atom\+xml)["'][^>]*>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
             return []
@@ -219,7 +251,8 @@ enum FeedSubscriptionService {
                 return nil
             }
 
-            return URL(string: String(tag[hrefRange]), relativeTo: baseURL)?.absoluteString
+            let href = FeedParserService.decodeEntities(String(tag[hrefRange]))
+            return URL(string: href, relativeTo: baseURL)?.absoluteString
         }
     }
 }

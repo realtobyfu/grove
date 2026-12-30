@@ -54,6 +54,7 @@ actor GroqProvider: LLMProvider {
         request.timeoutInterval = 30
 
         // Retry with exponential backoff
+        var failure = LLMError.networkError
         for attempt in 0..<maxRetries {
             if attempt > 0 {
                 let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
@@ -69,6 +70,7 @@ actor GroqProvider: LLMProvider {
 
                 // Retry on server errors and rate limits
                 if httpResponse.statusCode >= 500 || httpResponse.statusCode == 429 {
+                    failure = .serverError(statusCode: httpResponse.statusCode)
                     continue
                 }
 
@@ -86,11 +88,12 @@ actor GroqProvider: LLMProvider {
                 return nil
             } catch {
                 // Network error — retry
+                failure = .networkError
                 continue
             }
         }
 
-        lastError = .networkError
+        lastError = failure
         return nil
     }
 
@@ -130,6 +133,7 @@ actor GroqProvider: LLMProvider {
         request.httpBody = httpBody
         request.timeoutInterval = 60
 
+        var failure = LLMError.networkError
         for attempt in 0..<maxRetries {
             if attempt > 0 {
                 let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
@@ -141,7 +145,10 @@ actor GroqProvider: LLMProvider {
             do {
                 let (data, response) = try await session.data(for: request)
                 guard let httpResponse = response as? HTTPURLResponse else { continue }
-                if httpResponse.statusCode >= 500 || httpResponse.statusCode == 429 { continue }
+                if httpResponse.statusCode >= 500 || httpResponse.statusCode == 429 {
+                    failure = .serverError(statusCode: httpResponse.statusCode)
+                    continue
+                }
                 guard httpResponse.statusCode == 200 else {
                     lastError = .serverError(statusCode: httpResponse.statusCode)
                     return nil
@@ -154,11 +161,12 @@ actor GroqProvider: LLMProvider {
                 lastError = .cancelled
                 return nil
             } catch {
+                failure = .networkError
                 continue
             }
         }
 
-        lastError = .networkError
+        lastError = failure
         return nil
     }
 
@@ -213,6 +221,7 @@ actor GroqProvider: LLMProvider {
         request.httpBody = httpBody
         request.timeoutInterval = 60
 
+        var failure = LLMError.networkError
         for attempt in 0..<maxRetries {
             if attempt > 0 {
                 let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
@@ -224,7 +233,10 @@ actor GroqProvider: LLMProvider {
             do {
                 let (data, response) = try await session.data(for: request)
                 guard let httpResponse = response as? HTTPURLResponse else { continue }
-                if httpResponse.statusCode >= 500 || httpResponse.statusCode == 429 { continue }
+                if httpResponse.statusCode >= 500 || httpResponse.statusCode == 429 {
+                    failure = .serverError(statusCode: httpResponse.statusCode)
+                    continue
+                }
                 guard httpResponse.statusCode == 200 else {
                     lastError = .serverError(statusCode: httpResponse.statusCode)
                     return nil
@@ -237,11 +249,12 @@ actor GroqProvider: LLMProvider {
                 lastError = .cancelled
                 return nil
             } catch {
+                failure = .networkError
                 continue
             }
         }
 
-        lastError = .networkError
+        lastError = failure
         return nil
     }
 
