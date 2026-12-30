@@ -159,8 +159,8 @@ final class DialecticsService: DialecticsServiceProtocol {
         conversation.updatedAt = .now
         try? context.save()
 
-        guard LLMServiceConfig.isEnabled else {
-            turns.finish(conversationID, error: "AI is turned off in Settings.")
+        guard hasFixedProvider || LLMServiceConfig.isEnabled else {
+            turns.finish(conversationID, error: LLMError.turnedOff.userMessage)
             return nil
         }
         useCurrentProvider()
@@ -617,7 +617,7 @@ final class DialecticsService: DialecticsServiceProtocol {
 
         let itemContext = buildSeedContext(items: [item])
         var result: LLMCompletionResult?
-        if LLMServiceConfig.isEnabled {
+        if hasFixedProvider || LLMServiceConfig.isEnabled {
             useCurrentProvider()
             result = await provider.complete(
                 system: openingPrompt,

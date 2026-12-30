@@ -101,7 +101,9 @@ struct MobileRootView: View {
         Group {
             if Device.isPhone {
                 TabRootView()
+                    #if os(iOS)
                     .environment(\.horizontalSizeClass, .compact)
+                    #endif
             } else if horizontalSizeClass == .regular {
                 iPadRootView()
             } else {
