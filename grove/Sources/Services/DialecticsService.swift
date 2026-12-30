@@ -678,6 +678,7 @@ final class DialecticsService: DialecticsServiceProtocol {
         }
 
         let board = Board(title: proposal.boardName)
+        board.sortOrder = (allBoards.map(\.sortOrder).max() ?? -1) + 1
         context.insert(board)
 
         let proposedIDs = Set(proposal.itemIDs)
