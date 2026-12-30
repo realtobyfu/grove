@@ -253,6 +253,7 @@ private struct QuestionField: View {
     var startsFocused = false
     /// The pieces the question is for. Opening one of them on the Mac or the
     /// iPad takes this page away, so the words are kept until it is back.
+    /// Empty for a question that starts without pieces.
     var group: [UUID] = []
     /// Told whether there are unsaved words here.
     var onDraft: ((Bool) -> Void)? = nil
@@ -288,7 +289,7 @@ private struct QuestionField: View {
         }
         .onChange(of: isEmpty) { onDraft?(!isEmpty) }
         .onDisappear {
-            if !group.isEmpty, !isEmpty { Self.unsaved[group] = text }
+            if !isEmpty { Self.unsaved[group] = text }
             onDraft?(false)
         }
     }
@@ -322,15 +323,20 @@ private struct QuestionField: View {
             .buttonStyle(.grove(.primary))
             .disabled(isEmpty)
         if let onCancel {
-            Button(cancel, action: onCancel)
-                .buttonStyle(.grove(.secondary))
+            Button(cancel) {
+                // Turned down, so there is nothing to keep.
+                text = ""
+                onCancel()
+            }
+            .buttonStyle(.grove(.secondary))
         }
     }
 
     private func save() {
         guard !isEmpty else { return }
-        onSave(text)
+        let words = text
         text = ""
+        onSave(words)
     }
 }
 

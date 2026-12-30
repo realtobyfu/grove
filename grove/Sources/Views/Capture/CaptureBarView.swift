@@ -177,6 +177,12 @@ struct CaptureBarView: View {
     private let presentation: Presentation
     /// Board new captures are filed into, when the bar sits on a board page.
     private let currentBoardID: UUID?
+    /// What the line started with, when a link filled it in.
+    private let prefill: String?
+
+    /// Words that were typed and not saved, by what the line started with.
+    /// Escape, ⌘N, ⌘F and links all close the line; the words come back with it.
+    private static var unsaved: [String: String] = [:]
 
     init(currentBoardID: UUID? = nil) {
         self.init(presentation: .inline, currentBoardID: currentBoardID)
@@ -184,6 +190,7 @@ struct CaptureBarView: View {
 
     init(presentation: Presentation, currentBoardID: UUID? = nil, prefill: String? = nil) {
         self.presentation = presentation
+        self.prefill = prefill
         _inputText = State(initialValue: prefill ?? "")
         self.currentBoardID = currentBoardID
     }
@@ -194,16 +201,19 @@ struct CaptureBarView: View {
     }
 
     private var isURL: Bool {
-        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed),
-              let scheme = url.scheme,
-              ["http", "https"].contains(scheme.lowercased()),
-              url.host != nil else { return false }
-        return true
+        // The same test saving uses, so the label says what will be made.
+        CaptureService.isWebLink(inputText.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     var body: some View {
         chrome
+            .onAppear {
+                if isOverlay, let words = Self.unsaved[prefill ?? ""] { inputText = words }
+            }
+            .onChange(of: inputText) {
+                guard isOverlay else { return }
+                Self.unsaved[prefill ?? ""] = hasWords && inputText != prefill ? inputText : nil
+            }
             .onReceive(NotificationCenter.default.publisher(for: .groveNewBoardSuggestion)) { notification in
                 guard let notificationSuggestion = BoardSuggestionMetadata.decision(from: notification) else { return }
 

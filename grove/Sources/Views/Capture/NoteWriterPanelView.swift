@@ -20,6 +20,8 @@ struct NoteWriterPanelView: View {
     @State private var content = ""
     @State private var savedDraftItem: Item?
     @State private var saveError: String?
+    /// Coming back into view must not put the old text over what was typed.
+    @State private var isConfigured = false
     /// The board that was open when the note was begun. Looking at another one
     /// while writing does not file the note there.
     @State private var startBoardID: UUID?
@@ -37,10 +39,9 @@ struct NoteWriterPanelView: View {
                     configureInitialContent()
                 }
                 // The side panel shares the window's one rail, so chat or the
-                // inspector can take it over mid-draft; keep what was written.
-                .onDisappear {
-                    if isSidePanel { saveContent(notifyCreated: false) }
-                }
+                // inspector can take it over mid-draft, and a sheet can be
+                // swiped away; keep what was written.
+                .onDisappear { saveContent(notifyCreated: false) }
             } else {
                 editorContent
                 .frame(minWidth: 640, idealWidth: 700, maxWidth: 820, minHeight: 480, idealHeight: 560, maxHeight: 760)
@@ -53,6 +54,7 @@ struct NoteWriterPanelView: View {
                 .onAppear {
                     configureInitialContent()
                 }
+                .onDisappear { saveContent(notifyCreated: false) }
             }
         }
         #if os(macOS)
@@ -299,6 +301,8 @@ struct NoteWriterPanelView: View {
     }
 
     private func configureInitialContent() {
+        guard !isConfigured else { return }
+        isConfigured = true
         startBoardID = currentBoardID
         if let editingItem {
             title = editingItem.title
