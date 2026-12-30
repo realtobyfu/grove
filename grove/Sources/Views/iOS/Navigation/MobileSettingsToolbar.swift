@@ -2,7 +2,9 @@ import SwiftUI
 
 /// One settings entry point shared by the mobile navigation roots.
 private struct MobileSettingsToolbar: ViewModifier {
+    @Environment(OnboardingService.self) private var onboarding
     @State private var showSettings = false
+    @State private var replaysOnboarding = false
 
     func body(content: Content) -> some View {
         content
@@ -13,9 +15,16 @@ private struct MobileSettingsToolbar: ViewModifier {
                 ToolbarItem(placement: .navigation) { settingsButton }
                 #endif
             }
-            .sheet(isPresented: $showSettings) {
+            .sheet(isPresented: $showSettings, onDismiss: {
+                guard replaysOnboarding else { return }
+                replaysOnboarding = false
+                onboarding.presentReplay()
+            }) {
                 NavigationStack {
-                    MobileSettingsView()
+                    MobileSettingsView {
+                        replaysOnboarding = true
+                        showSettings = false
+                    }
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Done") { showSettings = false }

@@ -8,7 +8,7 @@ struct MobileItemContextMenu: ViewModifier {
     /// Asks the screen to present the finish sheet: finishing moves the row.
     let onFinish: () -> Void
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     @State private var showDeleteConfirmation = false
 

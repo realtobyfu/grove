@@ -268,6 +268,11 @@ struct MobileArticleWebView: UIViewRepresentable {
                 let escaped = ReaderTemplate.escapeForJSString(query)
                 webView.evaluateJavaScript("window.__groveScrollToText('\(escaped)');", completionHandler: nil)
             }
+            // A new page starts at its own size; the zoom menu still shows ours.
+            if lastZoomLevel > 0, lastZoomLevel != 1.0 {
+                let pct = Int(round(lastZoomLevel * 100))
+                webView.evaluateJavaScript("document.body.style.zoom = '\(pct)%';", completionHandler: nil)
+            }
             onPageFinished?(webView)
         }
 

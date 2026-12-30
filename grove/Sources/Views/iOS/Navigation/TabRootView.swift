@@ -14,7 +14,7 @@ struct TabRootView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var allItems: [Item]
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
     private struct LibraryBoardRoute: Hashable { let id: UUID }
     private struct QuestionsRoute: Hashable {}
     @State private var selectedTab: Tab = .home
@@ -106,7 +106,7 @@ struct TabRootView: View {
 
             SwiftUI.Tab("Chat", systemImage: "bubble.left.and.bubble.right", value: Tab.chat) {
                 NavigationStack {
-                    MobileConversationListView(initialConversationID: deepLinkedConversationID)
+                    MobileConversationListView(initialConversationID: $deepLinkedConversationID)
                         .mobileSettingsToolbar()
                 }
             }
@@ -227,6 +227,11 @@ struct TabRootView: View {
         .sheet(item: $deepLinkedItemRoute) { route in
             NavigationStack {
                 MobileItemRouteDestinationView(route: route)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { deepLinkedItemRoute = nil }
+                        }
+                    }
             }
         }
     }
@@ -252,6 +257,7 @@ struct TabRootView: View {
             board = existing
         } else {
             let newBoard = Board(title: suggestedName.isEmpty ? "General" : suggestedName)
+            newBoard.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(newBoard)
             board = newBoard
         }
@@ -270,6 +276,7 @@ struct TabRootView: View {
             assignPendingItem(to: existing)
         } else {
             let newBoard = Board(title: normalizedName)
+            newBoard.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(newBoard)
             assignPendingItem(to: newBoard)
         }

@@ -159,7 +159,7 @@ struct GroveApp: App {
 struct GroveMenuCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Capture") {
+            Button("Add") {
                 NotificationCenter.default.post(name: .groveCaptureBar, object: nil)
             }
             .keyboardShortcut("n", modifiers: .command)

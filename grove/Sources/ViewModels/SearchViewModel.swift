@@ -381,7 +381,8 @@ final class SearchViewModel {
 
     private static func subtitle(for item: Item) -> String? {
         if let url = item.sourceURL, !url.isEmpty {
-            return url
+            // The site's name. The whole address is in the details.
+            return domainFrom(url)
         } else if let preview = item.previewText {
             return String(preview.prefix(80))
         } else {
@@ -398,7 +399,9 @@ final class SearchViewModel {
             guard contentScore > 0 else { continue }
 
             let parentTitle = block.item?.title ?? "Unknown item"
-            let preview = String(block.content.prefix(80))
+            // One line in the list, which ends it where the row ends.
+            let preview = String(block.content.prefix(300))
+                .split(whereSeparator: \.isNewline).joined(separator: " ")
 
             scored.append(SearchResult(
                 type: .reflection,

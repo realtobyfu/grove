@@ -6,12 +6,10 @@ import SwiftUI
 struct MobileSettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
-    @Environment(OnboardingService.self) private var onboarding
-    @Environment(\.dismiss) private var dismiss
+    /// Closes the settings first: the welcome cannot open over this sheet.
+    let onReplayOnboarding: () -> Void
     @State private var syncEnabled = SyncSettings.syncEnabled
     @State private var monochromeCoverImages = AppearanceSettings.monochromeCoverImages
-    /// The welcome covers the whole app, so it waits until this sheet is gone.
-    @State private var replaysOnboarding = false
 
     var body: some View {
         List {
@@ -30,11 +28,6 @@ struct MobileSettingsView: View {
         .navigationTitle("Settings")
         .onAppear {
             syncEnabled = SyncSettings.syncEnabled
-        }
-        .onDisappear {
-            guard replaysOnboarding else { return }
-            replaysOnboarding = false
-            onboarding.presentReplay()
         }
     }
 
@@ -90,15 +83,14 @@ struct MobileSettingsView: View {
     private var appearanceSection: some View {
         Section("Appearance") {
             Toggle(isOn: $monochromeCoverImages) {
-                Label("Monochrome Images", systemImage: "circle.lefthalf.filled")
+                Label("Black and white images", systemImage: "circle.lefthalf.filled")
             }
             .onChange(of: monochromeCoverImages) { _, newValue in
                 AppearanceSettings.monochromeCoverImages = newValue
             }
 
             Button {
-                replaysOnboarding = true
-                dismiss()
+                onReplayOnboarding()
             } label: {
                 Label("Replay Onboarding", systemImage: "arrow.counterclockwise")
             }

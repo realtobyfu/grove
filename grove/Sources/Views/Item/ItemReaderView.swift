@@ -20,8 +20,16 @@ struct ItemReaderView: View {
     var onNavigateToItem: ((Item) -> Void)?
     @Environment(\.modelContext) private var modelContext
 
-    // ViewModel created lazily per item
-    @State private var vm: ItemReaderViewModel?
+    /// Holds the one view model of the open item. Kept in a class so that it
+    /// can be stored at once: stored a turn later, a redraw in between made a
+    /// second one, and what the first was told, such as to open the text, was
+    /// lost.
+    private final class ViewModelHolder {
+        var current: ItemReaderViewModel?
+        /// The piece that was open before, until its editor has been closed.
+        var previous: ItemReaderViewModel?
+    }
+    @State private var holder = ViewModelHolder()
 
     // Pure UI state (stays in the View)
     @State private var draggingBlock: ReflectionBlock?
@@ -32,10 +40,11 @@ struct ItemReaderView: View {
     @FocusState private var isNewReflectionFocused: Bool
 
     private var viewModel: ItemReaderViewModel {
-        if let vm, vm.item.id == item.id { return vm }
+        if let current = holder.current, current.item.id == item.id { return current }
         let newVM = ItemReaderViewModel(item: item, modelContext: modelContext, onNavigateToItem: onNavigateToItem)
         newVM.onClaimRail = onClaimRail
-        Task { @MainActor in self.vm = newVM }
+        holder.previous = holder.current
+        holder.current = newVM
         return newVM
     }
 
@@ -55,7 +64,9 @@ struct ItemReaderView: View {
                         item: vm.item,
                         onExit: { withAnimation(.easeOut(duration: 0.2)) { vm.showPDFReader = false } },
                         onTextSelected: { vm.webSelectedText = $0 },
-                        onOpenItem: vm.onNavigateToItem
+                        onOpenItem: vm.onNavigateToItem,
+                        onShowReflections: vm.isReflectionPanelCollapsed && !vm.sortedReflections.isEmpty
+                            ? { vm.expandReflectionPanel() } : nil
                     )
                 }
             } else if vm.showArticleWebView, let url = vm.readerWebURL {
@@ -85,6 +96,8 @@ struct ItemReaderView: View {
             vm.backfillThumbnailIfNeeded()
             openSourceFirst(vm)
         }
+        // Back, or another page, with the editor open.
+        .onDisappear { holder.current?.leaveReflectionEditor() }
         .onReceive(NotificationCenter.default.publisher(for: .groveOpenReflectMode)) { _ in
             // An editor already open behind the window's rail: Reflect brings
             // it back rather than closing it out of sight.
@@ -95,6 +108,8 @@ struct ItemReaderView: View {
             vm.toggleReflectionEditor(focusTrigger: focusReflectionEditor)
         }
         .onChange(of: item.id) {
+            holder.previous?.leaveReflectionEditor()
+            holder.previous = nil
             // Reset first, then decide: the reset closes the web pane, so an
             // auto-open registered ahead of it would be undone by it.
             vm.resetOnItemChange()
@@ -126,7 +141,7 @@ struct ItemReaderView: View {
             vm.showFindBar.toggle()
             if !vm.showFindBar { vm.closeFindBar() }
         }
-        .alert("Delete Reflection Block?", isPresented: $showDeleteConfirmation) {
+        .alert("Delete this reflection?", isPresented: $showDeleteConfirmation) {
             Button("Cancel", role: .cancel) {
                 vm.cancelDeleteBlock()
             }
@@ -134,7 +149,7 @@ struct ItemReaderView: View {
                 vm.confirmDeleteBlock()
             }
         } message: {
-            Text("This reflection block will be permanently removed.")
+            Text("It cannot be brought back.")
         }
         .onChange(of: vm.blockToDelete != nil) { _, hasBlock in
             if hasBlock { showDeleteConfirmation = true }
@@ -265,7 +280,10 @@ struct ItemReaderView: View {
                     ItemReaderHeaderView(vm: vm, onExport: { ItemExportAction.exportAsMarkdown(item) }, onFinish: { finishing = item })
                     coverImage(vm: vm)
                     Divider().padding(.horizontal)
-                    sourceContent(vm: vm).padding()
+                    sourceContent(vm: vm)
+                        // Lines as wide as the window are hard to read.
+                        .frame(maxWidth: RightRailMetrics.proseMeasure, alignment: .leading)
+                        .padding()
                     Divider().padding(.horizontal)
                     if vm.isReflectionPanelCollapsed && !vm.sortedReflections.isEmpty {
                         InlineReflectionsSection(
@@ -284,6 +302,9 @@ struct ItemReaderView: View {
                         .padding()
                     }
                 }
+                // The parts bring 16 of their own; the title lines up with
+                // the titles of the other pages.
+                .padding(.horizontal, max(0, LayoutDimensions.contentPaddingH - Spacing.lg))
                 .frame(width: geo.size.width)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -379,9 +400,11 @@ struct ItemReaderView: View {
             SelectableMarkdownView(markdown: content, onSelectText: { vm.webSelectedText = $0 })
         } else if (vm.item.overview ?? "").isEmpty {
             VStack(alignment: .leading, spacing: Spacing.md) {
-                Text("The text of this piece is not kept here.")
-                    .font(.groveBody)
-                    .foregroundStyle(Color.textSecondary)
+                if !vm.isPDFItem, vm.readerWebURL == nil {
+                    Text("The text of this piece is not kept here.")
+                        .font(.groveBody)
+                        .foregroundStyle(Color.textSecondary)
+                }
                 if vm.isPDFItem || vm.readerWebURL != nil {
                     Button("Read it") {
                         withAnimation(.easeOut(duration: 0.2)) {
@@ -455,9 +478,15 @@ struct ItemReaderView: View {
                         Image(systemName: "xmark")
                             .font(.groveBody)
                             .foregroundStyle(Color.textMuted)
+                            // A place to hit around the cross, which stays where it was.
+                            .padding(Spacing.sm)
+                            .contentShape(Rectangle())
+                            .padding(-Spacing.sm)
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(.return, modifiers: .command)
+                    .help("Close (Esc)")
+                    .accessibilityLabel("Close")
                 }
                 .padding(.leading, Spacing.xxl)
                 .padding(.trailing, Spacing.md)
@@ -492,6 +521,10 @@ struct ItemReaderView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             }
         }
+        #if os(macOS)
+        // As in the note writer: what was written is kept.
+        .onExitCommand { vm.closeReflectionEditor() }
+        #endif
     }
 
     // MARK: - Focus Helper

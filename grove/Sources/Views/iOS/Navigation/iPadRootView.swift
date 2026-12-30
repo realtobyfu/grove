@@ -20,7 +20,7 @@ struct iPadRootView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(DeepLinkRouter.self) private var deepLinkRouter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
     @Query private var allItems: [Item]
 
     private enum DetailRoute: Hashable {
@@ -388,7 +388,7 @@ struct iPadRootView: View {
                 } label: {
                     Image(systemName: "square.and.pencil")
                 }
-                .accessibilityLabel("Capture")
+                .accessibilityLabel("Add a link or note")
                 .keyboardShortcut("n", modifiers: .command)
             }
         }
@@ -401,17 +401,24 @@ struct iPadRootView: View {
     /// compact TabView fallback has no number shortcuts.
     private var navigationShortcuts: some View {
         VStack {
-            Button("Go to Today") { sidebarSelection = .home }
+            Button("Go to Today") { show(.home) }
                 .keyboardShortcut("0", modifiers: .command)
 
             ForEach(Array(boards.filter { !$0.isQuestion }.prefix(9).enumerated()), id: \.element.id) { index, board in
-                Button("Go to \(board.title)") { sidebarSelection = .board(board.id) }
+                Button("Go to \(board.title)") { show(.board(board.id)) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
         }
         .frame(width: 0, height: 0)
         .opacity(0)
         .allowsHitTesting(false)
+    }
+
+    /// Shows a page. Choosing the page that is already selected leaves the piece
+    /// open on top of it, which setting the selection alone would not do.
+    private func show(_ page: SidebarSelection) {
+        if sidebarSelection == page { detailPath = NavigationPath() }
+        sidebarSelection = page
     }
 
     // MARK: - Primary Content
@@ -459,7 +466,7 @@ struct iPadRootView: View {
                 .background(Color.bgPrimary)
             }
         case .chat:
-            MobileConversationListView(initialConversationID: deepLinkedConversationID)
+            MobileConversationListView(initialConversationID: $deepLinkedConversationID)
         }
     }
 
@@ -497,9 +504,7 @@ struct iPadRootView: View {
             openItemInPreferredContext(item)
 
         case .board(let boardID):
-            // Already selected, with a piece open on top: go back to the board.
-            if sidebarSelection == .board(boardID) { detailPath = NavigationPath() }
-            sidebarSelection = .board(boardID)
+            show(.board(boardID))
 
         case .chat(let conversationID):
             sidebarSelection = .chat
@@ -519,7 +524,7 @@ struct iPadRootView: View {
     private func openPendingSearchResult() {
         if let boardID = pendingSearchResultBoardID {
             pendingSearchResultBoardID = nil
-            sidebarSelection = .board(boardID)
+            show(.board(boardID))
             return
         }
         guard let item = pendingSearchResultItem else { return }
@@ -557,7 +562,7 @@ struct iPadRootView: View {
 
     private func detailHostingSelection(for item: Item) -> SidebarSelection {
         switch sidebarSelection {
-        case .home?, .questions?, .library?:
+        case .home?, .questions?, .library?, .newsletters?:
             return sidebarSelection ?? preferredSidebarSelection(for: item)
         case .board(let boardID)? where item.boards.contains(where: { $0.id == boardID }):
             return .board(boardID)
@@ -573,7 +578,7 @@ struct iPadRootView: View {
 
     private func presentWriteSheet(prompt: String? = nil, editingItem: Item? = nil) {
         let trimmedPrompt = prompt?.trimmingCharacters(in: .whitespacesAndNewlines)
-        detailPath = NavigationPath()
+        // The sheet lies over the open piece, which is still there afterwards.
         writeSheetSession = WriteSheetSession(
             boardID: currentBoardID,
             prompt: trimmedPrompt?.isEmpty == false ? trimmedPrompt : nil,
@@ -664,6 +669,7 @@ struct iPadRootView: View {
             board = existing
         } else {
             let newBoard = Board(title: suggestedName.isEmpty ? "General" : suggestedName)
+            newBoard.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(newBoard)
             board = newBoard
         }
@@ -682,6 +688,7 @@ struct iPadRootView: View {
             assignPendingItem(to: existing)
         } else {
             let newBoard = Board(title: normalizedName)
+            newBoard.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(newBoard)
             assignPendingItem(to: newBoard)
         }

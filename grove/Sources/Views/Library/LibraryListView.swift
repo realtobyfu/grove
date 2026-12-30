@@ -6,7 +6,8 @@ struct LibraryListView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let displayedItems: [Item]
-    let searchQuery: String
+    /// Said when there is nothing to list.
+    let emptyText: String
     let isMultiSelectMode: Bool
     let selectedIDs: Set<UUID>
     @Binding var selectedItem: Item?
@@ -25,13 +26,14 @@ struct LibraryListView: View {
                     ForEach(displayedItems) { item in
                         selectableRow(for: item)
                         Divider()
-                            .padding(.leading, isMultiSelectMode ? 68 : 40)
+                            .padding(.leading, isMultiSelectMode ? 76 : 40)
+                            .padding(.trailing, Spacing.md)
                     }
                 }
                 .padding(.vertical, Spacing.xs)
                 // Rows have an inset of their own; together it is the page's.
                 .padding(.horizontal, LayoutDimensions.contentPaddingH - Spacing.md)
-                if isMultiSelectMode && !selectedIDs.isEmpty {
+                if isMultiSelectMode {
                     Spacer().frame(height: 52)
                 }
             }
@@ -127,31 +129,12 @@ struct LibraryListView: View {
     // MARK: - Empty State
 
     private var emptyState: some View {
-        VStack(spacing: Spacing.md) {
-            Image(systemName: searchQuery.isEmpty ? "books.vertical" : "magnifyingglass")
-                .font(.system(size: 40))
-                .foregroundStyle(Color.textTertiary)
-
-            if searchQuery.isEmpty {
-                Text("Your Library")
-                    .font(.groveItemTitle)
-                    .foregroundStyle(Color.textPrimary)
-                Text("Capture items to start building your knowledge base.")
-                    .font(.groveBody)
-                    .foregroundStyle(Color.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
-            } else {
-                Text("No results for \"\(searchQuery)\"")
-                    .font(.groveItemTitle)
-                    .foregroundStyle(Color.textPrimary)
-                Text("Try different keywords or clear the board filter.")
-                    .font(.groveBody)
-                    .foregroundStyle(Color.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        Text(emptyText)
+            .font(.groveBody)
+            .foregroundStyle(Color.textSecondary)
+            .padding(.horizontal, LayoutDimensions.contentPaddingH)
+            .padding(.vertical, Spacing.lg)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -172,7 +155,6 @@ struct LibraryRowView: View {
                 Text(item.title)
                     .font(.groveBody)
                     .foregroundStyle(Color.textPrimary)
-                    .lineLimit(1)
 
                 HStack(spacing: Spacing.xs) {
                     if let firstBoard = item.boards.first {
@@ -201,33 +183,32 @@ struct LibraryRowView: View {
                     }
                 }
             }
+            // Every row is two lines high, however narrow the page is.
+            .lineLimit(1)
 
-            Spacer()
+            Spacer(minLength: Spacing.sm)
 
-            // Discuss button — visible on hover
-            if isHovered {
-                Button {
-                    NotificationCenter.default.postDiscussItem(DiscussItemPayload(item: item))
-                } label: {
-                    Label("Discuss", systemImage: "bubble.left.and.bubble.right")
-                        .font(.groveBadge)
-                        .foregroundStyle(Color.textSecondary)
-                        .padding(.horizontal, Spacing.sm)
-                        .padding(.vertical, 3)
-                        .background(Color.bgCard)
-                        .clipShape(RoundedRectangle(cornerRadius: Radius.control))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Radius.control)
-                                .stroke(Color.borderPrimary, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-                .transition(.opacity)
+            // Seen under the pointer. Its place is always kept, so the title
+            // does not move when it appears.
+            Button {
+                NotificationCenter.default.postDiscussItem(DiscussItemPayload(item: item))
+            } label: {
+                Image(systemName: "bubble.left")
+                    .font(.groveBodySmall)
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help("Discuss")
+            .accessibilityLabel("Discuss")
+            .opacity(isHovered ? 1 : 0)
+            .allowsHitTesting(isHovered)
 
             Text(item.updatedAt.relativeShort)
                 .font(.groveMeta)
                 .foregroundStyle(Color.textTertiary)
+                .fixedSize()
 
             let connectionCount = item.outgoingConnections.count + item.incomingConnections.count
             if connectionCount > 0 {

@@ -44,6 +44,10 @@ struct BoardDetailView: View {
     @State private var boardToExport: Board?
     @State private var isEditing = false
 
+    /// How each board was last shown, kept while the app runs. Opening a piece
+    /// takes this page away, and Back should bring the same page.
+    private static var shown: [UUID: (view: BoardViewMode, sort: BoardSortOption)] = [:]
+
     /// The active items that belong to this board.
     private var effectiveItems: [Item] {
         board.items.filter { $0.status == .active }
@@ -123,10 +127,14 @@ struct BoardDetailView: View {
             return .handled
         }
         .onChange(of: board.id, initial: true) {
-            sortOption = .dateAdded
+            let last = Self.shown[board.id]
+            // Pieces the user put in an order open in that order.
+            sortOption = last?.sort ?? (board.itemOrderData == nil ? .dateAdded : .manual)
             // A question opens on its answer and passages, a board on its items.
-            viewMode = board.isQuestion ? .passages : .grid
+            viewMode = last?.view ?? (board.isQuestion ? .passages : .grid)
         }
+        .onChange(of: viewMode) { Self.shown[board.id] = (viewMode, sortOption) }
+        .onChange(of: sortOption) { Self.shown[board.id] = (viewMode, sortOption) }
         .alert(
             "Delete Item",
             isPresented: Binding(
@@ -221,26 +229,26 @@ struct BoardDetailView: View {
     }
 
     private func moveGridItem(fromID: UUID, toID: UUID) {
-        var order = board.manualOrder()
-        let allIDs = board.items.map(\.id)
-        let known = Set(order)
-        order.insert(contentsOf: allIDs.filter { !known.contains($0) }, at: 0)
+        var order = sortedFilteredItems.map(\.id)
         guard let fromIndex = order.firstIndex(of: fromID),
               let toIndex = order.firstIndex(of: toID),
               fromIndex != toIndex else { return }
         order.move(fromOffsets: IndexSet(integer: fromIndex),
                    toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex)
-        board.setManualOrder(order)
-        try? modelContext.save()
+        store(order)
     }
 
     private func moveListItems(from source: IndexSet, to destination: Int) {
-        var order = board.manualOrder()
-        let allIDs = board.items.map(\.id)
-        let known = Set(order)
-        order.insert(contentsOf: allIDs.filter { !known.contains($0) }, at: 0)
+        var order = sortedFilteredItems.map(\.id)
         order.move(fromOffsets: source, toOffset: destination)
-        board.setManualOrder(order)
+        store(order)
+    }
+
+    /// Takes the order on screen, so the row that was dragged is the one that
+    /// moves. Archived pieces are not on screen and go after the rest.
+    private func store(_ order: [UUID]) {
+        let shown = Set(order)
+        board.setManualOrder(order + board.manualOrder().filter { !shown.contains($0) })
         try? modelContext.save()
     }
 }

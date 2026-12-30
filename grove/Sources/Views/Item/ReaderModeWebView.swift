@@ -1155,6 +1155,11 @@ struct ReaderModeWebView: NSViewRepresentable {
     /// Saved highlight strings for the item backing this page, rendered as
     /// persistent `<mark>` washes in the article.
     var highlights: [String] = []
+    /// Find-in-page, same contract as `ArticleWebView`.
+    var findQuery: String = ""
+    var findForwardToken: Int = 0
+    var findBackwardToken: Int = 0
+    var onFindResult: ((Int, Int) -> Void)?
     var onTextSelected: ((String?) -> Void)?
     var onSelectionGeometry: ((WebSelectionGeometry?) -> Void)?
     var onScrollProgress: ((Double) -> Void)?
@@ -1175,11 +1180,23 @@ struct ReaderModeWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let webView = ReaderModeSupport.makeWebView(coordinator: context.coordinator)
+        webView.configuration.userContentController.addUserScript(WKUserScript(
+            source: Self.findJS,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+        // A fresh mount must not replay find steps of an earlier web view;
+        // only a live query carries over.
+        context.coordinator.findState = ReaderModeCoordinator.FindState(
+            forwardToken: findForwardToken,
+            backwardToken: findBackwardToken
+        )
         ReaderModeSupport.load(article, typography: typography, isDark: isDark, initialProgress: initialProgress, into: webView, coordinator: context.coordinator)
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        let loadedKey = context.coordinator.loadedArticleKey
         ReaderModeSupport.update(
             webView,
             coordinator: context.coordinator,
@@ -1196,6 +1213,20 @@ struct ReaderModeWebView: NSViewRepresentable {
             onOpenExternalLink: onOpenExternalLink
         )
         ReaderModeSupport.updateNotes(webView, coordinator: context.coordinator, find: findNotes, onOpen: onOpenNote)
+        context.coordinator.onFindResult = onFindResult
+        if context.coordinator.loadedArticleKey != loadedKey {
+            // The new document has no find marks: a live query runs again.
+            context.coordinator.findState = ReaderModeCoordinator.FindState(
+                forwardToken: findForwardToken,
+                backwardToken: findBackwardToken
+            )
+        }
+        context.coordinator.updateFind(
+            in: webView,
+            query: findQuery,
+            forwardToken: findForwardToken,
+            backwardToken: findBackwardToken
+        )
     }
 }
 #endif
@@ -1313,6 +1344,10 @@ struct ReaderModeWebView: UIViewRepresentable {
         )
     }
 
+}
+#endif
+
+extension ReaderModeWebView {
     /// Find-in-page for the reader page. The live-page helper paints matches
     /// yellow and orange; the reader is monochrome, so matches here are an ink
     /// wash and the current one a darker wash. Unwrapping moves the original
@@ -1401,7 +1436,7 @@ struct ReaderModeWebView: UIViewRepresentable {
     """
 }
 
-/// Find-in-page driving for the iOS reader. The coordinator only stores the
+/// Find-in-page driving for the reader. The coordinator only stores the
 /// bookkeeping (`findState`); the behavior lives here beside the
 /// representable that uses it.
 extension ReaderModeCoordinator {
@@ -1477,7 +1512,6 @@ extension ReaderModeCoordinator {
         }
     }
 }
-#endif
 
 // MARK: - Shared Reader Support
 
@@ -1745,11 +1779,10 @@ final class ReaderModeCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate,
     var shownNoteIDs: Set<UUID> = []
     /// False from load until didFinish.
     var isDocumentReady = false
-    #if os(iOS)
-    /// Find-in-page bookkeeping for the iOS reader (driven from the iOS
-    /// `ReaderModeWebView`); macOS Reader mode has no find of its own.
+    /// Find-in-page bookkeeping, driven from `ReaderModeWebView`.
     var findState = FindState()
     var onFindResult: ((Int, Int) -> Void)? = nil
+    #if os(iOS)
     var lastClearSelectionToken = 0
     #endif
 
@@ -1825,9 +1858,7 @@ final class ReaderModeCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate,
         ReaderModeSupport.applyHighlights(webView, coordinator: self, documentIsReady: true)
         isDocumentReady = true
         ReaderModeSupport.placeNotes(webView, coordinator: self)
-        #if os(iOS)
         readerDocumentDidFinish(webView)
-        #endif
     }
 
     func userContentController(

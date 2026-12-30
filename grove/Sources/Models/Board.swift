@@ -107,3 +107,11 @@ extension Board {
         itemOrderData = try? JSONEncoder().encode(order)
     }
 }
+
+extension Board {
+    /// The order boards and questions are listed in. Boards made on two devices
+    /// can hold the same number; the older one then comes first, every time.
+    static var inOrder: [SortDescriptor<Board>] {
+        [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]
+    }
+}

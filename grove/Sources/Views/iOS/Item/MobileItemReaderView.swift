@@ -20,7 +20,7 @@ struct MobileItemReaderView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     // Reader typography — the same app-wide keys and defaults as the macOS
     // reader, so a size or typeface chosen on one surface holds on the other.
@@ -765,6 +765,7 @@ struct MobileItemReaderView: View {
             itemViewModel.assignToBoard(target, board: existing)
         } else {
             let board = Board(title: title)
+            board.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(board)
             BoardSuggestionMetadata.clearPendingSuggestion(on: target)
             itemViewModel.assignToBoard(target, board: board)
@@ -947,8 +948,11 @@ struct MobileItemReaderView: View {
 
     private var findButton: some View {
         Button {
-            withAnimation(reduceMotion ? nil : .default) { showFindBar.toggle() }
-            if showFindBar { findBarFocused = true }
+            if showFindBar {
+                closeFindBar()
+            } else {
+                withAnimation(reduceMotion ? nil : .default) { showFindBar = true }
+            }
         } label: {
             Label("Find in Page", systemImage: "doc.text.magnifyingglass")
         }
@@ -1114,6 +1118,8 @@ struct MobileItemReaderView: View {
                     .autocorrectionDisabled()
                     #endif
                     .focused($findBarFocused)
+                    // Focus set before the field is on screen has no effect.
+                    .onAppear { findBarFocused = true }
                     .onSubmit { findForwardToken += 1 }
 
                 if !findQuery.isEmpty {
@@ -1134,23 +1140,25 @@ struct MobileItemReaderView: View {
             Button {
                 findBackwardToken += 1
             } label: {
-                Image(systemName: "chevron.up")
+                findStepIcon("chevron.up")
             }
             .disabled(findTotalMatches == 0)
+            .accessibilityLabel("Previous match")
 
             Button {
                 findForwardToken += 1
             } label: {
-                Image(systemName: "chevron.down")
+                findStepIcon("chevron.down")
             }
             .disabled(findTotalMatches == 0)
+            .accessibilityLabel("Next match")
 
-            Button("Done") {
-                withAnimation(reduceMotion ? nil : .default) {
-                    showFindBar = false
-                    findQuery = ""
-                    findBarFocused = false
-                }
+            Button {
+                closeFindBar()
+            } label: {
+                Text("Done")
+                    .frame(minHeight: LayoutDimensions.minTouchTarget)
+                    .contentShape(Rectangle())
             }
             .font(.groveBody)
         }
@@ -1161,6 +1169,22 @@ struct MobileItemReaderView: View {
             Rectangle()
                 .fill(Color.borderPrimary)
                 .frame(height: 1)
+        }
+    }
+
+    private func findStepIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .fontWeight(.medium)
+            .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
+            .contentShape(Rectangle())
+    }
+
+    /// Clears the search too, so no marks stay in the text without the bar.
+    private func closeFindBar() {
+        withAnimation(reduceMotion ? nil : .default) {
+            showFindBar = false
+            findQuery = ""
+            findBarFocused = false
         }
     }
 

@@ -290,21 +290,24 @@ struct MobileBoardDetailView: View {
             .keyboardShortcut("n", modifiers: .command)
             .accessibilityLabel("Add to board")
 
-            Menu {
-                ForEach(BoardSortOption.allCases, id: \.self) { option in
-                    Button {
-                        sortOption = option
-                    } label: {
-                        HStack {
-                            Text(option.rawValue)
-                            if sortOption == option {
-                                Image(systemName: "checkmark")
+            // Passages have an order of their own.
+            if viewMode != .passages {
+                Menu {
+                    ForEach(BoardSortOption.allCases, id: \.self) { option in
+                        Button {
+                            sortOption = option
+                        } label: {
+                            HStack {
+                                Text(option.rawValue)
+                                if sortOption == option {
+                                    Image(systemName: "checkmark")
+                                }
                             }
                         }
                     }
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
                 }
-            } label: {
-                Label("Sort", systemImage: "arrow.up.arrow.down")
             }
 
             if isRegularSplitMode {
@@ -350,11 +353,6 @@ struct MobileBoardDetailView: View {
 
         if let urlString = item.sourceURL, let url = URL(string: urlString),
            !item.isVideoLocalFile {
-            Button {
-                openItem(item)
-            } label: {
-                Label("Read in App", systemImage: "doc.text.magnifyingglass")
-            }
             Button {
                 openURL(url)
             } label: {

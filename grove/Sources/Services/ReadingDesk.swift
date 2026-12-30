@@ -57,7 +57,7 @@ enum ReadingDesk {
     /// is reached by scrolling there. A piece that fits on one screen reports
     /// 2: it is only started, and stays on Today until the user finishes it.
     static func progressToStore(_ reported: Double, for item: Item) -> Double {
-        guard reported > 1 else { return max(reported, 0) }
+        guard reported >= 2 else { return min(max(reported, 0), 1) }
         if item.finishedAt != nil { return 1 }
         return isPartWay(item) ? item.readingProgress : startedProgress
     }

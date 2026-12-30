@@ -60,34 +60,14 @@ struct NewsletterDirectoryView: View {
 
     private var header: some View {
         HStack(spacing: Spacing.sm) {
-            Image(systemName: "newspaper")
-                .font(.groveBody)
-                .foregroundStyle(Color.textSecondary)
             Text("Directory")
                 .font(.groveTitleLarge)
                 .foregroundStyle(Color.textPrimary)
-            if !ranked.isEmpty {
-                Text("\(visibleEntries.count)")
-                    .font(.groveBadge)
-                    .monospacedDigit()
-                    .foregroundStyle(Color.textTertiary)
-            }
 
             Spacer()
 
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.groveBody)
-                    .foregroundStyle(Color.textSecondary)
-            }
-            .buttonStyle(.plain)
-            #if os(iOS)
-            .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
-            #endif
-            .keyboardShortcut(.escape, modifiers: [])
-            .accessibilityLabel("Close directory")
+            BarIcon("Close", systemImage: "xmark") { dismiss() }
+                .keyboardShortcut(.escape, modifiers: [])
         }
         .padding(.horizontal, Spacing.xl)
         .padding(.vertical, Spacing.md)
@@ -100,11 +80,20 @@ struct NewsletterDirectoryView: View {
             HStack(spacing: Spacing.xs) {
                 topicChip(label: "All", topic: nil)
                 ForEach(allTopics, id: \.self) { topic in
-                    topicChip(label: topic, topic: topic)
+                    topicChip(label: Self.name(of: topic), topic: topic)
                 }
             }
             .padding(.horizontal, Spacing.xl)
             .padding(.vertical, Spacing.sm)
+        }
+    }
+
+    /// Topics are stored in lowercase.
+    private static func name(of topic: String) -> String {
+        switch topic {
+        case "ai": "AI"
+        case "ios": "iOS"
+        default: topic.prefix(1).uppercased() + topic.dropFirst()
         }
     }
 
@@ -160,12 +149,14 @@ struct NewsletterDirectoryView: View {
     }
 
     private func subscribe(_ entry: NewsletterCatalogEntry) {
-        FeedSubscriptionService.subscribe(
+        let source = FeedSubscriptionService.subscribe(
             feedURL: entry.feedURL,
             domain: entry.domain,
             title: entry.title,
             in: modelContext
         )
+        // Otherwise Following stays empty until the next refresh, hours later.
+        Task { await FeedFetchService.shared.fetchNow(source, in: modelContext) }
     }
 
     private func dismissEntry(_ entry: NewsletterCatalogEntry) {
@@ -224,12 +215,6 @@ private struct NewsletterDirectoryRow: View {
 
     private var entry: NewsletterCatalogEntry { rankedEntry.entry }
 
-    /// Domain and topics on one mono line — the topics already have their own
-    /// filter chips above, so they read as locators here, not as tags.
-    private var locatorLine: String {
-        ([entry.domain] + entry.topics).joined(separator: " · ")
-    }
-
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.md) {
             VStack(alignment: .leading, spacing: 3) {
@@ -238,7 +223,7 @@ private struct NewsletterDirectoryRow: View {
                     .foregroundStyle(Color.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(locatorLine)
+                Text(entry.domain)
                     .font(.groveMeta)
                     .foregroundStyle(Color.textTertiary)
                     .lineLimit(1)
@@ -254,6 +239,12 @@ private struct NewsletterDirectoryRow: View {
             Spacer(minLength: Spacing.sm)
 
             HStack(spacing: Spacing.xs) {
+                #if os(macOS)
+                // Left of the button: it only shows under the pointer, and its
+                // empty place would keep the buttons off the card's edge.
+                hideButton.opacity(isHovering ? 1 : 0)
+                #endif
+
                 if isSubscribed {
                     Label("Subscribed", systemImage: "checkmark")
                         .font(.groveMeta)
@@ -262,33 +253,36 @@ private struct NewsletterDirectoryRow: View {
                     Button("Subscribe") {
                         onSubscribe()
                     }
-                    .buttonStyle(.grove(.primary, size: .compact))
+                    .buttonStyle(.grove(.secondary, size: .compact))
                     #if os(iOS)
                     .frame(minHeight: LayoutDimensions.minTouchTarget)
                     #endif
                 }
 
-                Button {
-                    onDismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.groveMeta)
-                        .foregroundStyle(isHovering ? Color.textPrimary : Color.textTertiary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                #if os(macOS)
-                .opacity(isHovering ? 1 : 0)
-                #else
-                .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
+                #if os(iOS)
+                hideButton
+                    .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
                 #endif
-                .accessibilityLabel("Hide \(entry.title)")
             }
         }
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.md)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+    }
+
+    private var hideButton: some View {
+        Button {
+            onDismiss()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.groveMeta)
+                .foregroundStyle(isHovering ? Color.textPrimary : Color.textTertiary)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Do not show this again")
+        .accessibilityLabel("Hide \(entry.title)")
     }
 }

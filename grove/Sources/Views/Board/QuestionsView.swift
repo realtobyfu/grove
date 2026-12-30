@@ -11,10 +11,12 @@ struct QuestionsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
     @Query private var allItems: [Item]
 
     @State private var isAdding = false
+    /// A side panel or a small window leaves no room for words beside pictures.
+    @State private var isNarrow = false
     @State private var nearbyIDs: [UUID] = []
     /// A question is being written for the group on screen, so it stays.
     @State private var isNamingNearby = false
@@ -31,7 +33,7 @@ struct QuestionsView: View {
     }
 
     private var hasLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
-    private var isStacked: Bool { horizontalSizeClass == .compact || hasLargeText }
+    private var isStacked: Bool { horizontalSizeClass == .compact || hasLargeText || isNarrow }
 
     var body: some View {
         let questions = boards.filter(\.isQuestion)
@@ -80,6 +82,7 @@ struct QuestionsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 720 } action: { isNarrow = $0 }
         .background(Color.bgPrimary)
         .navigationTitle("Questions")
         .exportsDraft(of: $boardToExport)
@@ -128,12 +131,12 @@ struct QuestionsView: View {
                 if isStacked {
                     VStack(alignment: .leading, spacing: Spacing.md) {
                         words(board, answer)
-                        strip(pieces, shown: hasLargeText ? 3 : 4, height: 84)
+                        strip(pieces, shown: hasLargeText ? 3 : 4, height: 84, minWidth: 72)
                     }
                 } else {
                     HStack(alignment: .center, spacing: Spacing.xxxl) {
-                        words(board, answer).frame(width: 220, alignment: .leading)
-                        strip(pieces, shown: 6, height: 118)
+                        words(board, answer).frame(width: 260, alignment: .leading)
+                        strip(pieces, shown: 6, height: 118, minWidth: 90)
                     }
                 }
             }
@@ -141,7 +144,7 @@ struct QuestionsView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Edit Question...") { boardToEdit = board }
+            Button("Edit Question\u{2026}") { boardToEdit = board }
             BoardExportMenuItems(board: board) { boardToExport = board }
                 .labelStyle(.titleOnly)
             Divider()
@@ -161,7 +164,7 @@ struct QuestionsView: View {
                 Text(answer)
                     .font(.groveBodySecondary)
                     .foregroundStyle(Color.textSecondary)
-                    .lineLimit(hasLargeText ? 8 : 3)
+                    .lineLimit(hasLargeText ? 8 : 4)
             }
         }
         .multilineTextAlignment(.leading)
@@ -169,24 +172,29 @@ struct QuestionsView: View {
     }
 
     @ViewBuilder
-    private func strip(_ pieces: [Item], shown: Int, height: CGFloat) -> some View {
+    private func strip(_ pieces: [Item], shown: Int, height: CGFloat, minWidth: CGFloat) -> some View {
         if pieces.isEmpty {
             Text("Nothing here yet")
                 .font(.groveBodySecondary)
                 .foregroundStyle(Color.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            HStack(spacing: Spacing.xsm) {
-                ForEach(pieces.prefix(shown)) { piece in
-                    DeskPicture(item: piece)
-                        .frame(maxWidth: 180)
-                        .frame(height: height)
-                }
-                if pieces.count > shown {
-                    Text("+\(pieces.count - shown)")
-                        .font(.groveMeta)
-                        .foregroundStyle(Color.textSecondary)
-                        .fixedSize()
+            // Fewer pictures where there is less room, never slivers of them.
+            ViewThatFits(in: .horizontal) {
+                ForEach(Array((1...min(shown, pieces.count)).reversed()), id: \.self) { count in
+                    HStack(spacing: Spacing.xsm) {
+                        ForEach(pieces.prefix(count)) { piece in
+                            DeskPicture(item: piece)
+                                .frame(minWidth: minWidth, idealWidth: minWidth, maxWidth: 180)
+                                .frame(height: height)
+                        }
+                        if pieces.count > count {
+                            Text("+\(pieces.count - count)")
+                                .font(.groveMeta)
+                                .foregroundStyle(Color.textSecondary)
+                                .fixedSize()
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -300,6 +308,12 @@ private struct QuestionField: View {
                 RoundedRectangle(cornerRadius: Radius.control).stroke(Color.borderInput, lineWidth: 1)
             }
             .onSubmit(save)
+            // Escape puts away a field the user opened, unless it holds words.
+            .onKeyPress(.escape) {
+                guard startsFocused, isEmpty, let onCancel else { return .ignored }
+                onCancel()
+                return .handled
+            }
     }
 
     @ViewBuilder

@@ -2,21 +2,27 @@ import SwiftUI
 import SwiftData
 
 /// Full-screen note editor for iOS — title field, board chips, and a TextEditor
-/// for markdown content. Saves on dismiss via .onDisappear.
+/// for markdown content. Saves when it closes and when the app is left.
 struct MobileNoteEditorView: View {
     let item: Item
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Environment(\.scenePhase) private var scenePhase
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     @State private var title: String
     @State private var content: String
+    /// What the note held when it was last read or saved here.
+    @State private var savedTitle: String
+    @State private var savedContent: String
     @State private var showBoardPicker = false
 
     init(item: Item) {
         self.item = item
         _title = State(initialValue: item.title)
         _content = State(initialValue: item.content ?? "")
+        _savedTitle = State(initialValue: item.title)
+        _savedContent = State(initialValue: item.content ?? "")
     }
 
     var body: some View {
@@ -77,6 +83,10 @@ struct MobileNoteEditorView: View {
         }
         .onDisappear {
             saveChanges()
+        }
+        // The system can end an app in the background without closing the page.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { saveChanges() }
         }
     }
 
@@ -155,6 +165,11 @@ struct MobileNoteEditorView: View {
     // MARK: - Actions
 
     private func saveChanges() {
+        // Only looked at: it stays where it was among the recent notes.
+        guard title != savedTitle || content != savedContent else { return }
+        savedTitle = title
+        savedContent = content
+
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedTitle.isEmpty {
             item.title = trimmedTitle

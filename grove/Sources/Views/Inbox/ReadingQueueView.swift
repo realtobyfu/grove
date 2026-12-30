@@ -23,7 +23,7 @@ struct ReadingQueueView: View {
                 queueRow(for: item)
                 if item.id != orderedItems.last?.id {
                     Divider()
-                        .padding(.leading, 34)
+                        .padding(.leading, 40)
                 }
             }
         }
@@ -88,6 +88,9 @@ struct ReadingQueueView: View {
                 Text("To inbox")
                     .font(.groveBadge)
                     .foregroundStyle(Color.textSecondary)
+                    .padding(.horizontal, Spacing.xs)
+                    .padding(.vertical, Spacing.xs)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Move back to inbox now")

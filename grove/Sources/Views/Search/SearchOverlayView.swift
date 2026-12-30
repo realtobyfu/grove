@@ -12,6 +12,8 @@ struct SearchOverlayView: View {
     @State private var viewModel: SearchViewModel?
     @State private var selectedIndex = 0
     @State private var hoveredIndex: Int?
+    /// The pieces of the tag that was chosen, until the words change.
+    @State private var tagSection: SearchResultSection?
     @FocusState private var isQueryFieldFocused: Bool
 
     /// What to search for at once, from a grove://search link.
@@ -23,18 +25,18 @@ struct SearchOverlayView: View {
     /// Called when a result is selected — navigates to item or board
     var onSelectItem: ((Item) -> Void)?
     var onSelectBoard: ((Board) -> Void)?
-    var onSelectTag: ((Tag) -> Void)?
 
     /// Every row in display order — exact-match sections, then "Related by
     /// meaning". Keyboard selection indexes into this.
     private var flatResults: [SearchResult] {
-        guard let vm = viewModel else { return [] }
+        guard let vm = viewModel, hasQuery else { return [] }
         return resultSections(vm: vm).flatMap(\.results)
     }
 
     /// Display sections with each one's first global row index, computed up
     /// front so row indices match `flatResults` regardless of view evaluation order.
     private func resultSections(vm: SearchViewModel) -> [SearchResultSection] {
+        if let tagSection { return [tagSection] }
         var sections: [SearchResultSection] = []
         var startIndex = 0
         for type in vm.orderedSections {
@@ -76,19 +78,11 @@ struct SearchOverlayView: View {
         }
         .onChange(of: hasQuery) { _, shows in isShowingResults = shows }
         .onDisappear { isShowingResults = false }
-        .onChange(of: isQueryFieldFocused) { _, focused in
-            // A click elsewhere puts an empty line away.
-            if !focused, !hasQuery { isPresented = false }
-        }
         .onAppear {
             let vm = SearchViewModel(modelContext: modelContext)
             vm.scopeBoard = scopeBoard
             viewModel = vm
             if let initialQuery, !initialQuery.isEmpty { vm.updateQuery(initialQuery) }
-            Task { @MainActor in
-                await Task.yield()
-                isQueryFieldFocused = true
-            }
         }
         .onChange(of: flatResults.count) { _, newCount in
             if newCount == 0 {
@@ -135,7 +129,9 @@ struct SearchOverlayView: View {
                 viewModel?.flushPendingSearch()
                 selectCurrentResult()
             },
-            onClose: { isPresented = false }
+            onClose: { isPresented = false },
+            // A click elsewhere puts an empty line away.
+            onLeave: { if !hasQuery { isPresented = false } }
         ) {
             if let vm = viewModel, vm.isSearching {
                 ProgressView()
@@ -149,6 +145,9 @@ struct SearchOverlayView: View {
         Binding(
             get: { viewModel?.query ?? "" },
             set: { newValue in
+                // The field also reports its words when they did not change.
+                guard newValue != viewModel?.query else { return }
+                tagSection = nil
                 viewModel?.updateQuery(newValue)
                 selectedIndex = 0
             }
@@ -319,7 +318,8 @@ struct SearchOverlayView: View {
         case .tag:
             result.tag?.category.iconName ?? "tag"
         case .board:
-            result.board?.icon ?? "folder"
+            // The sidebar's sign for questions.
+            result.board?.isQuestion == true ? "questionmark.circle" : result.board?.icon ?? "folder"
         }
     }
 
@@ -332,6 +332,12 @@ struct SearchOverlayView: View {
     }
 
     private func navigateTo(result: SearchResult) {
+        // A tag has no page of its own, so its pieces are listed here.
+        if let tag = result.tag {
+            showPieces(of: tag)
+            return
+        }
+
         isPresented = false
 
         switch result.type {
@@ -345,14 +351,40 @@ struct SearchOverlayView: View {
                 onSelectItem?(item)
             }
         case .tag:
-            if let tag = result.tag {
-                onSelectTag?(tag)
-            }
+            break
         case .board:
             if let board = result.board {
                 onSelectBoard?(board)
             }
         }
+    }
+
+    private func showPieces(of tag: Tag) {
+        let pieces = tag.items
+            .filter { item in
+                guard item.status != .archived, item.status != .dismissed else { return false }
+                guard let scopeBoard else { return true }
+                return item.boards.contains { $0.id == scopeBoard.id }
+            }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        tagSection = SearchResultSection(
+            id: "tag-\(tag.id)",
+            title: tag.name,
+            startIndex: 0,
+            results: pieces.map {
+                SearchResult(
+                    type: .item,
+                    title: $0.title,
+                    subtitle: $0.type.displayName,
+                    score: 1,
+                    item: $0,
+                    board: nil,
+                    tag: nil,
+                    reflection: nil
+                )
+            }
+        )
+        selectedIndex = 0
     }
 }
 

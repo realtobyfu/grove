@@ -1,12 +1,12 @@
 import SwiftUI
 import SwiftData
 
-/// Capture sheet for iOS — URL/text entry with paste and board picker.
+/// Add sheet for iOS — URL/text entry with paste and board picker.
 /// Presented from Today's and Library's add buttons or the capture deep link.
 struct CaptureSheetView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     /// What a grove://capture link brought: a page, a passage on it, or text.
     var link: CaptureLink?
@@ -82,13 +82,13 @@ struct CaptureSheetView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.bgPrimary)
-            .navigationTitle("Capture")
+            .navigationTitle("Add")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text("Capture")
+                    Text("Add")
                         .font(.groveListTitle)
                         .foregroundStyle(Color.textPrimary)
                 }
@@ -143,7 +143,8 @@ struct CaptureSheetView: View {
                 .foregroundStyle(Color.textPrimary)
                 .textContentType(.URL)
                 #if os(iOS)
-                .keyboardType(.URL)
+                // The URL keyboard has no space bar, and this takes notes too.
+                .keyboardType(.webSearch)
                 .textInputAutocapitalization(.never)
                 #endif
                 .autocorrectionDisabled()

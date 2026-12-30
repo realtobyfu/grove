@@ -13,9 +13,10 @@ final class BoardViewModel {
 
     /// `color` is a bare hex from `BoardColor`; `nil` leaves a new board in
     /// plain ink and an existing board of the same name as it was.
-    func createBoard(title: String, icon: String?, color: String? = nil) {
+    @discardableResult
+    func createBoard(title: String, icon: String?, color: String? = nil) -> Board? {
         let cleanedTitle = BoardSuggestionEngine.cleanedBoardName(title)
-        guard !cleanedTitle.isEmpty else { return }
+        guard !cleanedTitle.isEmpty else { return nil }
 
         if let existingBoard = fetchBoard(withTitle: cleanedTitle) {
             if let icon, !icon.isEmpty {
@@ -27,7 +28,7 @@ final class BoardViewModel {
             // A not-yet-migrated smart board keeps the items its rule matched.
             SmartBoardMigrationService.migrate(existingBoard, context: modelContext)
             try? modelContext.save()
-            return
+            return existingBoard
         }
 
         let maxSortOrder = fetchMaxSortOrder()
@@ -35,6 +36,7 @@ final class BoardViewModel {
         board.sortOrder = maxSortOrder + 1
         modelContext.insert(board)
         try? modelContext.save()
+        return board
     }
 
     /// `color` is the editor's choice and is stored as given: `nil` clears it.

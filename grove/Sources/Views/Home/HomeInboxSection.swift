@@ -8,7 +8,9 @@ struct HomeInboxSection: View {
     @Binding var isExpanded: Bool
 
     var body: some View {
-        if inboxCount > 0 {
+        // Stays while it is open, so the last piece does not take the way to
+        // change its board, or the pieces put off, away with it.
+        if inboxCount > 0 || isExpanded {
             VStack(alignment: .leading, spacing: Spacing.md) {
                 InboxLine(count: inboxCount, isExpanded: $isExpanded)
                 if isExpanded {

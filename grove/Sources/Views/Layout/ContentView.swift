@@ -72,13 +72,15 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(OnboardingService.self) private var onboarding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
     @Query private var allItemsForOnboarding: [Item]
     @Query private var allConversationsForOnboarding: [Conversation]
     @State private var viewModel = ContentViewModel()
     /// How far the page moves down for the line Add opened.
     @State private var addLineHeight: CGFloat = 0
     @State private var isShowingSearchResults = false
+    /// Goes up when a new note is asked for while another one is open.
+    @State private var writeSession = 0
     #if os(macOS)
     @State private var window: NSWindow? = nil
     @State private var isFullScreen = false
@@ -120,8 +122,10 @@ struct ContentView: View {
     }
 
     var body: some View {
-        @Bindable var vm = viewModel
-        layout(sidebarSelection: $vm.selection)
+        layout(sidebarSelection: Binding(
+            get: { viewModel.selection },
+            set: { viewModel.show($0) }
+        ))
         .frame(minWidth: 900, minHeight: 600)
         .modifier(NewBoardSheet())
         #if os(macOS)
@@ -260,8 +264,6 @@ struct ContentView: View {
             passageOverlay
             onboardingOverlay
         }
-        // Results would hide the page that was just chosen.
-        .onChange(of: viewModel.selection) { viewModel.showSearch = false }
     }
 
     private var mainContentArea: some View {
@@ -271,23 +273,17 @@ struct ContentView: View {
                     // The reader and the PDF pane carry the window's controls
                     // in their own row.
                     if !isReadingSurface { WindowBar() }
-                    if isReadingSurface {
-                        // Over the text, so the reader's own row stays put.
-                        ZStack(alignment: .top) {
-                            detailContent
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            pageLine.belowWindowBar()
-                        }
-                    } else {
-                        ZStack(alignment: .top) {
-                            detailContent
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .padding(.top, pageLineHeight)
-                                .accessibilityHidden(isShowingSearchResults)
-                            pageLine
-                        }
-                        .clipped()
+                    // One place for the page whatever it shows: a second branch
+                    // here would build the reader anew as it opens its text.
+                    ZStack(alignment: .top) {
+                        detailContent
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(.top, isReadingSurface ? 0 : pageLineHeight)
+                            .accessibilityHidden(isShowingSearchResults)
+                        // Over the text of an open piece, so its row stays put.
+                        pageLine.belowWindowBar(isReadingSurface)
                     }
+                    .clipped()
                 }
 
                 sidePanel(availableWidth: geo.size.width)
@@ -321,9 +317,9 @@ struct ContentView: View {
                     viewModel.openedItem = item
                 },
                 onSelectBoard: { board in
-                    viewModel.selection = .board(board.id)
-                },
-                onSelectTag: { _ in }
+                    // Also leaves a piece opened from this same board.
+                    viewModel.show(.board(board.id))
+                }
             )
             // A second search link while this is open searches again.
             .id(viewModel.searchPrefill)
@@ -418,7 +414,16 @@ struct ContentView: View {
                     }
                     // A different note or prompt is a different writing session:
                     // rebuild the editor so it picks up the new content.
-                    .id(WriteSessionKey(editItemID: viewModel.writePanelEditItem?.id, prompt: viewModel.writePanelPrompt))
+                    .id(WriteSessionKey(
+                        editItemID: viewModel.writePanelEditItem?.id,
+                        prompt: viewModel.writePanelPrompt,
+                        session: writeSession
+                    ))
+                    // The note that was open is saved as it leaves.
+                    .onReceive(NotificationCenter.default.publisher(for: .groveNewNote)) { _ in
+                        viewModel.writePanelEditItem = nil
+                        writeSession += 1
+                    }
                 case .dialectics:
                     DialecticalChatPanel(
                         selectedConversation: $vm.selectedConversation,
@@ -452,6 +457,7 @@ struct ContentView: View {
     private struct WriteSessionKey: Hashable {
         let editItemID: UUID?
         let prompt: String?
+        let session: Int
     }
 
     // MARK: - Detail Content

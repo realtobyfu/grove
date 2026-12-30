@@ -8,7 +8,12 @@ struct BoardEditorSheet: View {
     /// Bare hex from `BoardColor`, or `nil` for a plain ink icon.
     @State private var selectedColorHex: String?
 
+    #if os(macOS)
+    @FocusState private var isNameFocused: Bool
+    #endif
+
     private let isEditing: Bool
+    private let wasQuestion: Bool
     private let heading: String
     /// The colour the board had when the sheet opened, so a colour from
     /// outside the palette stays on offer while other swatches are tried.
@@ -24,6 +29,7 @@ struct BoardEditorSheet: View {
     ) {
         if let board {
             self.isEditing = true
+            self.wasQuestion = board.isQuestion
             self.heading = board.isQuestion ? "Edit Question" : "Edit Board"
             _title = State(initialValue: board.title)
             _selectedIcon = State(initialValue: board.icon ?? Self.defaultIcon)
@@ -32,6 +38,7 @@ struct BoardEditorSheet: View {
             _selectedColorHex = State(initialValue: colorHex)
         } else {
             self.isEditing = false
+            self.wasQuestion = false
             self.heading = "New Board"
             _title = State(initialValue: "")
             _selectedIcon = State(initialValue: Self.defaultIcon)
@@ -47,10 +54,17 @@ struct BoardEditorSheet: View {
             header
             Divider()
             Form {
-                Section("Board Name") {
-                    TextField("Enter board name", text: $title)
+                Section {
+                    // The heading names it, so the row holds only the field.
+                    TextField("Name", text: $title)
+                        .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .font(.groveBody)
+                        .focused($isNameFocused)
+                } header: {
+                    Text("Name")
+                } footer: {
+                    placeNote
                 }
 
                 Section("Icon") {
@@ -68,12 +82,17 @@ struct BoardEditorSheet: View {
             footer
         }
         .frame(width: 420, height: 500)
+        .onAppear { isNameFocused = true }
         #else
         NavigationStack {
             Form {
-                Section("Board Name") {
-                    TextField("Enter board name", text: $title)
+                Section {
+                    TextField("Name", text: $title)
                         .font(.groveBody)
+                } header: {
+                    Text("Name")
+                } footer: {
+                    placeNote
                 }
 
                 Section("Icon") {
@@ -130,9 +149,25 @@ struct BoardEditorSheet: View {
     }
     #endif
 
+    /// Said when the name moves the board to another page, where it would
+    /// otherwise seem to be gone.
+    @ViewBuilder
+    private var placeNote: some View {
+        if Board.isQuestion(title) != wasQuestion, !title.trimmingCharacters(in: .whitespaces).isEmpty {
+            Text(wasQuestion
+                ? "Without a question mark at the end, this becomes a board."
+                : "With a question mark at the end, this goes on the Questions page.")
+                .font(.groveBodySmall)
+                .foregroundStyle(Color.textSecondary)
+        }
+    }
+
     private var confirmButton: some View {
         Button(isEditing ? "Save" : "Create") {
-            let icon = selectedIcon.isEmpty ? nil : selectedIcon
+            // A new board left on the folder has no icon of its own. Naming one
+            // that exists must not put a folder over the icon it has.
+            let isUntouched = !isEditing && selectedIcon == Self.defaultIcon
+            let icon = selectedIcon.isEmpty || isUntouched ? nil : selectedIcon
             onSave(title, icon, selectedColorHex)
             dismiss()
         }

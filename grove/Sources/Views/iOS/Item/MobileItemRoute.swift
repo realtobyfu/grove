@@ -10,11 +10,16 @@ struct MobileItemRouteDestinationView: View {
 
     @Environment(\.modelContext) private var modelContext
     @State private var item: Item?
+    /// False until the library has been asked, so that a piece on its way in
+    /// is not called gone for a moment.
+    @State private var hasLooked = false
 
     var body: some View {
         Group {
             if let item {
                 MobileItemReaderView(item: item)
+            } else if !hasLooked {
+                Color.bgPrimary
             } else {
                 GroveEmptyState(
                     title: "This item is gone.",
@@ -33,6 +38,7 @@ struct MobileItemRouteDestinationView: View {
             let itemID = route.id
             let descriptor = FetchDescriptor<Item>(predicate: #Predicate { $0.id == itemID })
             self.item = try? modelContext.fetch(descriptor).first
+            hasLooked = true
         }
     }
 }

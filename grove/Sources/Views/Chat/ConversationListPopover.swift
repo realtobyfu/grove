@@ -54,6 +54,8 @@ struct ConversationListPopover: View {
         .frame(width: 320)
         .onAppear {
             onPrepare()
+            // So that Return opens a conversation before anything is typed.
+            onSyncSelection()
             Task { @MainActor in
                 isSearchFocused = true
             }
@@ -135,7 +137,7 @@ struct ConversationListPopover: View {
                                             .foregroundStyle(Color.textTertiary)
                                     }
                                     Spacer()
-                                    Text("\(conv.visibleMessages.count) msgs")
+                                    Text("\(conv.visibleMessages.count) \(conv.visibleMessages.count == 1 ? "message" : "messages")")
                                         .font(.groveBadge)
                                         .foregroundStyle(Color.textMuted)
                                 }

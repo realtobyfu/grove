@@ -25,6 +25,8 @@ struct BoardGridView: View {
         ScrollView {
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: Layout.minCardWidth, maximum: Layout.maxCardWidth), spacing: Spacing.lg, alignment: .top)],
+                // Under the page's title. The default centers what is left over.
+                alignment: .leading,
                 spacing: Spacing.lg
             ) {
                 if let sections {
@@ -65,6 +67,8 @@ struct BoardGridView: View {
         .buttonStyle(.plain)
         .opacity(canReorder && draggingItemID == item.id ? 0.4 : 1)
         .selectedItemStyle(selectedItem?.id == item.id)
+        // The mark of the chosen card ends at the card's round corners.
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
         .contextMenu { itemContextMenu(item) }
         .onDrag {
             guard canReorder else { return NSItemProvider() }

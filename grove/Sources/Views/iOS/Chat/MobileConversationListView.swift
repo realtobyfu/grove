@@ -11,7 +11,9 @@ struct MobileConversationListView: View {
     @State private var searchText = ""
     @State private var routedConversation: Conversation?
 
-    var initialConversationID: UUID?
+    /// A conversation to open once. Cleared when it has been, or every way back
+    /// to this list would open it again.
+    @Binding var initialConversationID: UUID?
 
     private var activeConversations: [Conversation] {
         conversations.filter { !$0.isArchived && $0.isSavedToHistory }
@@ -219,6 +221,7 @@ struct MobileConversationListView: View {
     private func openInitialConversationIfNeeded() {
         guard let initialConversationID else { return }
         guard let conversation = conversations.first(where: { $0.id == initialConversationID }) else { return }
+        self.initialConversationID = nil
         routedConversation = conversation
     }
 }

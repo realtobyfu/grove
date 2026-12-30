@@ -62,28 +62,14 @@ struct SubscriptionsSettingsView: View {
 
     private var header: some View {
         HStack(spacing: Spacing.sm) {
-            Image(systemName: "newspaper")
-                .font(.groveBody)
-                .foregroundStyle(Color.textSecondary)
-            Text("Following")
+            Text("Subscriptions")
                 .font(.groveTitleLarge)
                 .foregroundStyle(Color.textPrimary)
 
             Spacer()
 
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.groveBody)
-                    .foregroundStyle(Color.textSecondary)
-            }
-            .buttonStyle(.plain)
-            #if os(iOS)
-            .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
-            #endif
-            .keyboardShortcut(.escape, modifiers: [])
-            .accessibilityLabel("Close following")
+            BarIcon("Close", systemImage: "xmark") { dismiss() }
+                .keyboardShortcut(.escape, modifiers: [])
         }
         .padding(.horizontal, Spacing.xl)
         .padding(.vertical, Spacing.md)
@@ -93,8 +79,9 @@ struct SubscriptionsSettingsView: View {
 
     private var subscriptionsSection: some View {
         section(
-            title: "Subscriptions",
-            trailing: subscriptions.isEmpty ? nil : "\(subscriptions.count)",
+            // The sheet's own title says it already.
+            title: showsHeader ? nil : "Subscriptions",
+            trailing: showsHeader || subscriptions.isEmpty ? nil : "\(subscriptions.count)",
             footnote: subscriptions.isEmpty ? nil : "New posts appear in Following."
         ) {
             if subscriptions.isEmpty {
@@ -118,16 +105,13 @@ struct SubscriptionsSettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Spacing.lg)
-        .cardStyle()
     }
 
     // MARK: - Add Feed
 
     private var addFeedSection: some View {
         section(
-            title: "Add a feed",
-            footnote: "Site URLs work too."
+            title: "Add a feed"
         ) {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 HStack(spacing: Spacing.sm) {
@@ -135,7 +119,11 @@ struct SubscriptionsSettingsView: View {
                         .font(.groveMeta)
                         .foregroundStyle(Color.textTertiary)
 
-                    TextField("https://example.com", text: $newFeedURL)
+                    // A web address as the prompt would be drawn as a blue link.
+                    TextField("", text: $newFeedURL, prompt:
+                        Text("Paste a site or feed URL").foregroundStyle(Color.textMuted)
+                    )
+                        .accessibilityLabel("Paste a site or feed URL")
                         .textFieldStyle(.plain)
                         .font(.groveBody)
                         .foregroundStyle(Color.textPrimary)
@@ -158,7 +146,10 @@ struct SubscriptionsSettingsView: View {
                         }
                         .buttonStyle(.grove(.primary, size: .compact))
                         .disabled(trimmedFeedURL.isEmpty)
-                        .opacity(trimmedFeedURL.isEmpty ? 0.4 : 1)
+                        // Shown once there is something to add. It keeps its
+                        // place, so the row does not grow while typing.
+                        .opacity(trimmedFeedURL.isEmpty ? 0 : 1)
+                        .accessibilityHidden(trimmedFeedURL.isEmpty)
                     }
                 }
                 .padding(.horizontal, Spacing.md)
@@ -218,19 +209,21 @@ struct SubscriptionsSettingsView: View {
 
     /// Section = tracked mono header, a card of content, and an optional footnote.
     private func section<Content: View>(
-        title: String,
+        title: String?,
         trailing: String? = nil,
         footnote: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            HStack(spacing: Spacing.sm) {
-                Text(title)
-                    .sectionHeaderStyle()
-                if let trailing {
-                    Text(trailing)
-                        .font(.groveBadge)
-                        .foregroundStyle(Color.textTertiary)
+            if let title {
+                HStack(spacing: Spacing.sm) {
+                    Text(title)
+                        .sectionHeaderStyle()
+                    if let trailing {
+                        Text(trailing)
+                            .font(.groveBadge)
+                            .foregroundStyle(Color.textTertiary)
+                    }
                 }
             }
 
@@ -271,16 +264,19 @@ struct SubscriptionsSettingsView: View {
 
     private func addFeed() {
         let trimmed = trimmedFeedURL
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !isValidatingFeed else { return }
 
         isValidatingFeed = true
         addFeedError = nil
 
         Task {
-            defer { isValidatingFeed = false }
-            switch await FeedSubscriptionService.validateAndAdd(urlString: trimmed, in: modelContext) {
-            case .success:
+            let result = await FeedSubscriptionService.validateAndAdd(urlString: trimmed, in: modelContext)
+            isValidatingFeed = false
+            switch result {
+            case .success(let source):
                 newFeedURL = ""
+                // The first posts now, not at the next refresh, hours later.
+                await FeedFetchService.shared.fetchNow(source, in: modelContext)
             case .failure(let error):
                 addFeedError = error.errorDescription
             }

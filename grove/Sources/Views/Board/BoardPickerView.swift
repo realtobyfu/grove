@@ -153,7 +153,7 @@ struct BoardPickerView: View {
 
     private var headerTitle: String {
         switch mode {
-        case .add: "Assign to board"
+        case .add: "Add to board"
         case .move: "Move to board"
         }
     }
@@ -286,7 +286,7 @@ struct BoardPickerView: View {
     }
 
     private var emptyState: some View {
-        Text("No matching boards")
+        Text(boards.isEmpty ? "No boards yet" : "No matching boards")
             .font(.groveBodySecondary)
             .foregroundStyle(Color.textTertiary)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -325,6 +325,8 @@ struct BoardPickerView: View {
         }) {
             return firstBoard
         }
+        // Only Unfiled is left, so nothing is chosen until the user does it.
+        if case .unfiled? = entries.first { return -1 }
         return 0
     }
 

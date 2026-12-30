@@ -10,6 +10,8 @@ struct ChatInputArea: View {
     var onSend: () -> Void
     var onNavigateToItem: ((Item) -> Void)?
 
+    @FocusState private var isFocused: Bool
+
     var body: some View {
         VStack(spacing: Spacing.sm) {
             if !seeds.isEmpty {
@@ -28,9 +30,15 @@ struct ChatInputArea: View {
                         RoundedRectangle(cornerRadius: Radius.card)
                             .stroke(Color.borderInput, lineWidth: 1)
                     )
+                    .focused($isFocused)
                     .onSubmit {
-                        onSend()
+                        // Words sent during an answer would be lost.
+                        if !isGenerating { onSend() }
                     }
+                    #if os(macOS)
+                    // A conversation is opened to write in.
+                    .onAppear { isFocused = true }
+                    #endif
 
                 Button {
                     onSend()

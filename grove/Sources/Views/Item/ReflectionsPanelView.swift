@@ -31,9 +31,13 @@ struct ReflectionsListPanel: View {
                     Image(systemName: "sidebar.trailing")
                         .font(.groveBody)
                         .foregroundStyle(Color.textMuted)
+                        // A place to hit around the glyph, which stays where it was.
+                        .padding(Spacing.sm)
+                        .contentShape(Rectangle())
+                        .padding(-Spacing.sm)
                 }
                 .buttonStyle(.plain)
-                .help("Close panel — keep reflections below the article")
+                .help("Close Reflections")
                 .accessibilityLabel("Close reflections panel")
 
                 addReflectionMenu
@@ -90,6 +94,7 @@ struct ReflectionsListPanel: View {
                 .foregroundStyle(Color.textMuted)
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .frame(width: 22)
         .help("Add reflection")
     }
@@ -164,6 +169,9 @@ struct InlineReflectionsSection: View {
                         Image(systemName: "sidebar.trailing")
                             .font(.groveBody)
                             .foregroundStyle(Color.textMuted)
+                            .padding(Spacing.sm)
+                            .contentShape(Rectangle())
+                            .padding(-Spacing.sm)
                     }
                     .buttonStyle(.plain)
                     .help("Open reflections as a side panel")
@@ -184,6 +192,7 @@ struct InlineReflectionsSection: View {
                         .foregroundStyle(Color.textMuted)
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 .frame(width: 22)
                 .help("Add reflection")
             }
@@ -220,10 +229,12 @@ struct InlineReflectionsSection: View {
                     draggingBlock: $draggingBlock,
                     modelContext: vm.modelContext
                 ))
+                // The row brings a margin of its own; its words line up with
+                // the heading.
+                .padding(.horizontal, -Spacing.lg)
 
                 if index < vm.sortedReflections.count - 1 {
                     Divider()
-                        .padding(.horizontal, Spacing.lg)
                 }
             }
         }
@@ -303,22 +314,33 @@ private struct DraggableReflectionRow<Row: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Spacing.xs) {
-            Image(systemName: "line.3.horizontal")
-                .font(.caption2)
-                .foregroundStyle(Color.textTertiary)
-                .frame(width: 12, height: 20)
-                .padding(.top, Spacing.md)
-                .opacity(handleOpacity)
-                .animation(.easeInOut(duration: 0.15), value: isHovered)
-                .onDrag(onDragStart)
-                .accessibilityLabel("Reorder reflection")
-                #if os(iOS)
-                .frame(minHeight: LayoutDimensions.minTouchTarget)
-                #endif
-
-            row()
+        Group {
+            #if os(iOS)
+            HStack(alignment: .top, spacing: Spacing.xs) {
+                handle.frame(minHeight: LayoutDimensions.minTouchTarget)
+                row()
+            }
+            #else
+            // In the row's own margin: a hidden handle with a column to itself
+            // pushed the words out of line with the heading above them.
+            row().overlay(alignment: .topLeading) {
+                handle.padding(.leading, 3)
+            }
+            #endif
         }
         .onHover { isHovered = $0 }
+    }
+
+    private var handle: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.caption2)
+            .foregroundStyle(Color.textTertiary)
+            .frame(width: 12, height: 20)
+            .contentShape(Rectangle())
+            .padding(.top, Spacing.md)
+            .opacity(handleOpacity)
+            .animation(.easeInOut(duration: 0.15), value: isHovered)
+            .onDrag(onDragStart)
+            .accessibilityLabel("Reorder reflection")
     }
 }

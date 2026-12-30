@@ -14,6 +14,8 @@ struct BoardPassagesView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var draft = ""
     @State private var draftKind: BoardThinking.Kind?
+    /// What the line held when it opened.
+    @State private var original = ""
     @State private var showsEarlier = false
     @FocusState private var writing: BoardThinking.Kind?
 
@@ -68,6 +70,7 @@ struct BoardPassagesView: View {
             keepDraft(for: old)
             draft = ""
             draftKind = nil
+            original = ""
             showsEarlier = false
             restoreDraft(for: new)
         }
@@ -197,6 +200,7 @@ struct BoardPassagesView: View {
             .foregroundStyle(Color.textPrimary)
             .lineLimit(1...12)
             .focused($writing, equals: kind)
+            .onKeyPress(.escape) { leaveIfUnchanged() ? .handled : .ignored }
             #if os(iOS)
             .frame(minHeight: LayoutDimensions.minTouchTarget)
             #endif
@@ -219,6 +223,20 @@ struct BoardPassagesView: View {
         draft = text
         draftKind = kind
         writing = kind
+        original = text
+        #if os(macOS)
+        // A field that takes the focus selects all it holds, and the next key
+        // would then replace the whole answer.
+        if !text.isEmpty { FieldCursor.moveToEnd() }
+        #endif
+    }
+
+    /// Escape puts the line away as long as nothing was changed. Changed words
+    /// are only dropped by Cancel.
+    private func leaveIfUnchanged() -> Bool {
+        guard draftKind == nil || draft == original else { return false }
+        stopWriting()
+        return true
     }
 
     private func save() {
@@ -231,6 +249,7 @@ struct BoardPassagesView: View {
         writing = nil
         draftKind = nil
         draft = ""
+        original = ""
     }
 
     /// Words are waiting to be saved, so no other line may take their place.

@@ -17,6 +17,8 @@ struct SyncSettingsSections: View {
     @State private var syncEnabled = SyncSettings.syncEnabled
     @State private var showRestartAlert = false
 
+    private var needsRestart: Bool { syncEnabled != syncService.isSyncConfigured }
+
     var body: some View {
         Group {
             Section("iCloud Sync") {
@@ -24,23 +26,14 @@ struct SyncSettingsSections: View {
                     .onChange(of: syncEnabled) { _, newValue in
                         SyncSettings.syncEnabled = newValue
                         SyncSettings.couldNotStart = false
-                        // Back to what is running: nothing to restart for.
-                        showRestartAlert = newValue != syncService.isSyncConfigured
+                        // Switched back to what is running: nothing to restart for.
+                        showRestartAlert = needsRestart
                     }
 
                 Text("Sync your library across devices.")
                     .font(.groveBodySmall)
                     .foregroundStyle(Color.textSecondary)
 
-                HStack(spacing: Spacing.sm) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(Color.textPrimary)
-                        .font(.groveBodySmall)
-                    Text("Restart Grove after changing sync.")
-                        .font(.groveBodySmall)
-                        .foregroundStyle(Color.textPrimary)
-                        .fontWeight(.semibold)
-                }
             }
 
             Section("Status") {
@@ -74,7 +67,7 @@ struct SyncSettingsSections: View {
     }
 
     private var statusText: String {
-        if syncEnabled != syncService.isSyncConfigured {
+        if needsRestart {
             return "Saved locally. Restart to apply sync settings."
         }
         if !syncEnabled, SyncSettings.couldNotStart {

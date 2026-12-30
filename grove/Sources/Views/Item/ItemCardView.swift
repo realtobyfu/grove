@@ -171,7 +171,6 @@ struct ItemCardView: View {
                     if usesContainerReadAction {
                         sourceBadgeLabel(for: rawSource)
                             .foregroundStyle(Color.textTertiary)
-                            .help("Open details")
                     } else {
                         Button {
                             if let onReadInApp {
@@ -194,7 +193,8 @@ struct ItemCardView: View {
             }
         }
         .padding(Spacing.md)
-        .frame(maxWidth: .infinity, minHeight: 280, alignment: .topLeading)
+        // The height is for the picture. Without one the card ends with its words.
+        .frame(maxWidth: .infinity, minHeight: item.thumbnail == nil ? 100 : 280, alignment: .topLeading)
         .cardStyle(cornerRadius: Radius.card)
     }
 
@@ -220,10 +220,11 @@ struct ItemCardView: View {
 
     private func sourceBadgeLabel(for urlString: String) -> some View {
         HStack(spacing: 3) {
-            Image(systemName: usesContainerReadAction || onReadInApp != nil
-                ? "doc.text.magnifyingglass"
-                : "arrow.up.right")
-                .font(.system(size: 8))
+            // Only where the site's name is a button of its own.
+            if !usesContainerReadAction {
+                Image(systemName: onReadInApp != nil ? "doc.text.magnifyingglass" : "arrow.up.right")
+                    .font(.system(size: 8))
+            }
             Text(domainFrom(urlString))
                 .font(.groveBadge)
                 .lineLimit(1)

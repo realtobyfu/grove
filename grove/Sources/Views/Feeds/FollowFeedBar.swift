@@ -3,8 +3,8 @@ import SwiftData
 
 /// Inline follow input for the Following surface: paste a newspaper, blog,
 /// or site URL and Grove discovers its feed, subscribes, and fetches the
-/// first posts immediately. Mirrors the Home capture bar's field styling so
-/// "paste a URL here" reads the same everywhere in the app.
+/// first posts immediately. On the Mac it is a plain line to type in, like Add
+/// and Search; iPhone and iPad keep the field.
 struct FollowFeedBar: View {
     @Environment(\.modelContext) private var modelContext
 
@@ -63,12 +63,57 @@ struct FollowFeedBar: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             }
+
+            #if os(macOS)
+            if errorText == nil, let confirmationText {
+                Text(confirmationText)
+                    .font(.groveBodySmall)
+                    .foregroundStyle(Color.textSecondary)
+                    .transition(.opacity)
+            }
+            #endif
         }
         .animation(.easeOut(duration: 0.15), value: errorText)
     }
 
     // MARK: - Input Field
 
+    #if os(macOS)
+    private var inputField: some View {
+        HStack(spacing: Spacing.md) {
+            TextField("", text: $urlText, prompt:
+                Text("Paste a site or feed URL").foregroundStyle(Color.textMuted)
+            )
+            .textFieldStyle(.plain)
+            .font(.groveBodyLarge)
+            .foregroundStyle(Color.textPrimary)
+            .focused($isFocused)
+            .onSubmit { follow() }
+            .onChange(of: urlText) { _, _ in
+                errorText = nil
+            }
+            .accessibilityLabel("Paste a site or feed URL")
+
+            if isValidating {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Finding feed")
+                    .font(.groveMeta)
+                    .foregroundStyle(Color.textTertiary)
+            } else if !trimmedURL.isEmpty {
+                Button("Follow") { follow() }
+                    .buttonStyle(.grove(.primary, size: .compact))
+            }
+        }
+        // One height with and without the button, so nothing below moves.
+        .frame(height: 36)
+        .contentShape(Rectangle())
+        .onTapGesture { isFocused = true }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.borderPrimary).frame(height: 1)
+        }
+    }
+    #else
     private var inputField: some View {
         HStack(spacing: Spacing.sm) {
             Image(systemName: "link")
@@ -147,6 +192,7 @@ struct FollowFeedBar: View {
             }
         }
     }
+    #endif
 
     // MARK: - Follow
 

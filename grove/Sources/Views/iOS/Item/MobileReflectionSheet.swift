@@ -24,6 +24,7 @@ struct MobileReflectionSheet: View {
     @State private var newBlockContent = ""
     @State private var isAddingNew = false
     @FocusState private var isEditorFocused: Bool
+    @FocusState private var isBlockEditorFocused: Bool
 
     /// The Mac rail's ghost prompts, in its order: each starts a reflection
     /// of its type.
@@ -73,6 +74,8 @@ struct MobileReflectionSheet: View {
                 }
             }
             .onAppear { consumeRequestedEditBlock() }
+            // A swipe down closes the sheet too, and must not lose the words.
+            .onDisappear { commitPendingEdits() }
             .onChange(of: requestedEditBlock?.wrappedValue?.id) {
                 consumeRequestedEditBlock()
             }
@@ -186,14 +189,6 @@ struct MobileReflectionSheet: View {
                     .listRowSeparatorTint(Color.borderPrimary)
                 }
                 .onDelete(perform: deleteBlocks)
-            } header: {
-                HStack(spacing: Spacing.sm) {
-                    Text("Reflections")
-                        .sectionHeaderStyle()
-                    Text("\(sortedReflections.count)")
-                        .font(.groveMeta)
-                        .foregroundStyle(Color.textMuted)
-                }
             }
         }
         .listStyle(.plain)
@@ -219,7 +214,7 @@ struct MobileReflectionSheet: View {
             }
 
             if block.content.isEmpty {
-                Text("Tap to add your reflection…")
+                Text("Add your own words")
                     .font(.groveGhostText)
                     .foregroundStyle(Color.textTertiary)
             } else {
@@ -366,6 +361,8 @@ struct MobileReflectionSheet: View {
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: LayoutDimensions.minTouchTarget * 2)
                 .focused($isEditorFocused)
+                // Focus set before the editor is on screen has no effect.
+                .onAppear { isEditorFocused = true }
                 .onChange(of: isEditorFocused) { _, focused in
                     if !focused { autoSaveNewReflection() }
                 }
@@ -403,6 +400,8 @@ struct MobileReflectionSheet: View {
             .font(.groveBody)
             .scrollContentBackground(.hidden)
             .frame(minHeight: LayoutDimensions.minTouchTarget * 2)
+            .focused($isBlockEditorFocused)
+            .onAppear { isBlockEditorFocused = true }
         }
     }
 
@@ -414,7 +413,6 @@ struct MobileReflectionSheet: View {
         newBlockType = type
         editingBlock = nil
         isAddingNew = true
-        isEditorFocused = true
     }
 
     /// Autosave: creates the reflection when the editor loses focus (if non-empty).

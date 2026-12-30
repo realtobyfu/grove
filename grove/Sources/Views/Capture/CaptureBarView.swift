@@ -159,10 +159,10 @@ struct CaptureBarView: View {
     private static let fadeDuration: Double = 0.2
 
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
     @State private var inputText = ""
     @State private var showConfirmation = false
-    @State private var confirmationMessage = "Captured"
+    @State private var confirmationMessage = "Saved"
     /// Set when the last capture matched an item already in the library.
     @State private var duplicateItemID: UUID? = nil
     @FocusState private var isFocused: Bool
@@ -238,13 +238,6 @@ struct CaptureBarView: View {
                     scheduleAutoDismiss()
                 }
             }
-            .onAppear {
-                if isOverlay { isFocused = true }
-            }
-            .onChange(of: isFocused) { _, focused in
-                // A click elsewhere puts an empty line away.
-                if isOverlay, !focused, !hasWords, !showConfirmation, !showBoardSuggestion { closeOverlay() }
-            }
             #if os(macOS)
             .onExitCommand(perform: isOverlay ? { closeOverlay() } : nil)
             #endif
@@ -280,7 +273,11 @@ struct CaptureBarView: View {
                     text: $inputText,
                     isFocused: $isFocused,
                     onSubmit: { capture() },
-                    onClose: { closeOverlay() }
+                    onClose: { closeOverlay() },
+                    onLeave: {
+                        // A click elsewhere puts an empty line away.
+                        if !hasWords, !showConfirmation, !showBoardSuggestion { closeOverlay() }
+                    }
                 ) {
                     if showConfirmation {
                         confirmationChip
@@ -396,7 +393,7 @@ struct CaptureBarView: View {
         // A duplicate is not a capture: no new item, no success checkmark.
         // The flash names the existing item and stays long enough to open it.
         duplicateItemID = result.isDuplicate ? result.item.id : nil
-        confirmationMessage = result.isDuplicate ? "Already in your library" : "Captured"
+        confirmationMessage = result.isDuplicate ? "Already in your library" : "Saved"
         withAnimation(.easeIn(duration: 0.15)) {
             showConfirmation = true
         }
@@ -406,7 +403,8 @@ struct CaptureBarView: View {
             withAnimation(.easeOut(duration: Self.fadeDuration)) {
                 showConfirmation = false
             }
-            if !showBoardSuggestion {
+            // Words typed since are the next thing to add.
+            if !showBoardSuggestion, !hasWords {
                 closeOverlay()
             }
         }
@@ -495,7 +493,7 @@ struct CaptureBarView: View {
             after: .seconds(AppConstants.Capture.boardSuggestionAutoDismissSeconds)
         ) {
             dismissBoardSuggestion()
-            closeOverlay()
+            if !hasWords { closeOverlay() }
         }
     }
 }

@@ -8,7 +8,10 @@ struct HomeView: View {
     @Binding var openedItem: Item?
     @Query(sort: \Item.updatedAt, order: .reverse) private var allItems: [Item]
 
-    @State private var isInboxExpanded = false
+    /// Opening a piece takes this page away. Coming back to it finds the inbox
+    /// as it was left, until the app is quit.
+    private static var wasInboxExpanded = false
+    @State private var isInboxExpanded = HomeView.wasInboxExpanded
     @State private var finishing: Item?
 
     /// Personal captures only — newsletter issues live in the Newsletters
@@ -53,6 +56,11 @@ struct HomeView: View {
         .background(Color.bgPrimary)
         .navigationTitle("")
         .finishReadingSheet(item: $finishing, onOpenItem: open)
+        .onChange(of: isInboxExpanded) { Self.wasInboxExpanded = isInboxExpanded }
+        .onDisappear {
+            // An inbox that was emptied starts closed when something new comes.
+            if inboxCount == 0 { Self.wasInboxExpanded = false }
+        }
     }
 
     private func open(_ item: Item) {
@@ -70,6 +78,13 @@ struct RecentNotesSection: View {
     let onOpen: (Item) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// On a phone the date stands at the screen's edge. On a wide page that is
+    /// far from the title, so there it follows the title.
+    private var datesAtEdge: Bool {
+        horizontalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -94,14 +109,14 @@ struct RecentNotesSection: View {
                 .font(.groveListTitle)
                 .foregroundStyle(Color.textPrimary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: datesAtEdge ? .infinity : nil, alignment: .leading)
             Text(note.updatedAt.formatted(.relative(presentation: .named)))
                 .font(.groveMeta)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize()
         }
         .multilineTextAlignment(.leading)
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
