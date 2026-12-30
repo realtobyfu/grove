@@ -126,6 +126,14 @@ final class SearchViewModel {
         flushPendingSearch()
     }
 
+    /// Reads the library again, for a search page that stays open while pieces
+    /// change elsewhere.
+    func reload() {
+        cachedCorpus = nil
+        cancelSemanticSearch()
+        flushPendingSearch()
+    }
+
     /// Runs the latest query immediately (used on submit/return).
     func flushPendingSearch() {
         searchTask?.cancel()
@@ -395,12 +403,15 @@ final class SearchViewModel {
         var scored: [SearchResult] = []
 
         for block in reflections {
-            let contentScore = FuzzySearchScorer.score(normalizedQuery: queryLower, in: block.content.lowercased())
+            // A highlight without a note keeps its words in `highlight`.
+            let parts = [block.highlight ?? "", block.content]
+            let text = parts.filter { !$0.isEmpty }.joined(separator: " ")
+            let contentScore = FuzzySearchScorer.score(normalizedQuery: queryLower, in: text.lowercased())
             guard contentScore > 0 else { continue }
 
             let parentTitle = block.item?.title ?? "Unknown item"
             // One line in the list, which ends it where the row ends.
-            let preview = String(block.content.prefix(300))
+            let preview = String(text.prefix(300))
                 .split(whereSeparator: \.isNewline).joined(separator: " ")
 
             scored.append(SearchResult(

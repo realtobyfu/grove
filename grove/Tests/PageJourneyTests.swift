@@ -59,6 +59,45 @@ struct PageJourneyTests {
         #expect(viewModel.results[.item]?.first?.subtitle == "journal.example")
     }
 
+    @Test func searchFindsAHighlightThatHasNoNote() throws {
+        let context = try makeContext()
+        let item = Item(title: "A piece", type: .article)
+        context.insert(item)
+        let block = ReflectionBlock(item: item, blockType: .keyInsight, highlight: "Forgetting is part of learning")
+        context.insert(block)
+        try context.save()
+        let viewModel = SearchViewModel(modelContext: context, debounceNanoseconds: 1_000_000)
+
+        viewModel.updateQuery("forgetting")
+        viewModel.flushPendingSearch()
+
+        #expect(viewModel.results[.reflection]?.first?.title == "Forgetting is part of learning")
+    }
+
+    @Test func reloadingASearchSeesWhatWasAddedSince() throws {
+        let context = try makeContext()
+        let viewModel = SearchViewModel(modelContext: context, debounceNanoseconds: 1_000_000)
+        viewModel.updateQuery("lichen")
+        viewModel.flushPendingSearch()
+        #expect(viewModel.totalResultCount == 0)
+
+        context.insert(Item(title: "Lichen on stone", type: .article))
+        try context.save()
+        viewModel.reload()
+
+        #expect(viewModel.results[.item]?.first?.title == "Lichen on stone")
+    }
+
+    @Test func aReplacedLoadOrADownloadIsNotAPageThatFailed() {
+        func tells(_ domain: String, _ code: Int) -> Bool {
+            ArticleLoadFailure.isWorthTelling(NSError(domain: domain, code: code))
+        }
+        #expect(tells(NSURLErrorDomain, NSURLErrorNotConnectedToInternet))
+        #expect(tells(NSURLErrorDomain, NSURLErrorCannotFindHost))
+        #expect(!tells(NSURLErrorDomain, NSURLErrorCancelled))
+        #expect(!tells("WebKitErrorDomain", 102))
+    }
+
     @Test func aQuoteIsOnlyAsTallAsItsWords() {
         let quote = HighlightQuoteChip(quote: "When two places hold the same state, one of them is wrong.", kicker: "From article")
         let offered = CGSize(width: 320, height: 800)
