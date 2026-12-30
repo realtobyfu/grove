@@ -6,7 +6,8 @@ import SwiftUI
 struct MobileSettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
-    @Environment(OnboardingService.self) private var onboarding
+    /// Closes the settings first: the welcome cannot open over this sheet.
+    let onReplayOnboarding: () -> Void
     @State private var syncEnabled = SyncSettings.syncEnabled
 
     var body: some View {
@@ -84,11 +85,11 @@ struct MobileSettingsView: View {
                 get: { AppearanceSettings.monochromeCoverImages },
                 set: { AppearanceSettings.monochromeCoverImages = $0 }
             )) {
-                Label("Monochrome Images", systemImage: "circle.lefthalf.filled")
+                Label("Black and white images", systemImage: "circle.lefthalf.filled")
             }
 
             Button {
-                onboarding.presentReplay()
+                onReplayOnboarding()
             } label: {
                 Label("Replay Onboarding", systemImage: "arrow.counterclockwise")
             }

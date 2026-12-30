@@ -32,13 +32,7 @@ struct InboxCard: View {
                 )
             }
 
-            // Header row: type icon + title
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: item.type.iconName)
-                    .font(.system(size: 16))
-                    .foregroundStyle(Color.textMuted)
-                    .frame(width: 24, height: 24)
-
+            HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     if isFetchingMetadata {
                         // URL title not yet resolved — show raw URL in mono
@@ -63,10 +57,14 @@ struct InboxCard: View {
                     // Source domain and capture date
                     HStack(spacing: Spacing.sm) {
                         if let url = item.sourceURL, !url.isEmpty {
-                            Label(domainFrom(url), systemImage: "link")
+                            Text(domainFrom(url))
                                 .font(.groveMeta)
                                 .foregroundStyle(Color.textSecondary)
                                 .lineLimit(1)
+                        } else {
+                            Text(item.type.displayName)
+                                .font(.groveMeta)
+                                .foregroundStyle(Color.textSecondary)
                         }
 
                         Text(item.createdAt.formatted(.relative(presentation: .named)))
@@ -110,21 +108,26 @@ struct InboxCard: View {
             }
 
             // One-gesture filing: keep + assign, no modal.
-            if onFileToBoard != nil || onMoreBoards != nil {
+            if !suggestedBoards.isEmpty, onFileToBoard != nil {
                 boardChipsRow
             }
-
-            Divider()
 
             // Action buttons
             HStack(spacing: Spacing.sm) {
                 Button {
                     onKeep()
                 } label: {
-                    Label("Keep unfiled", systemImage: "checkmark.circle")
+                    Text("Keep")
                 }
                 .buttonStyle(.grove(.primary, size: .compact))
-                .help("Keep without filing to a board. Shortcut: 1")
+                .help("Keep in the library")
+
+                // With boards suggested, "More…" stands beside them.
+                if suggestedBoards.isEmpty, let onMoreBoards {
+                    Button("File to\u{2026}", action: onMoreBoards)
+                        .buttonStyle(.grove(.secondary, size: .compact))
+                        .help("Keep and choose a board")
+                }
 
                 Menu {
                     ForEach(ReadLaterPreset.allCases) { preset in
@@ -135,27 +138,29 @@ struct InboxCard: View {
                         }
                     }
                 } label: {
-                    Label("Later", systemImage: "clock")
+                    Text("Later")
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
                 .buttonStyle(.grove(.secondary, size: .compact))
                 .disabled(onQueue == nil)
-                .help("Shortcut: 3 queues until tomorrow morning")
+                .help("Take it out of the inbox until a time you choose")
 
                 Button {
                     onDrop()
                 } label: {
-                    Label("Drop", systemImage: "xmark.circle")
+                    Text("Drop")
                 }
                 .buttonStyle(.grove(.secondary, size: .compact))
-                .help("Shortcut: 2")
+                .help("Remove from the inbox without keeping it")
             }
         }
         .padding(Spacing.lg)
         .background(Color.bgCard)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
+        // Before the corners are cut, so a selected card keeps its shape.
         .selectedItemStyle(isSelected)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
+        .contentShape(Rectangle())
     }
 
     // MARK: - Board Chips
@@ -185,30 +190,13 @@ struct InboxCard: View {
 
             if let onMoreBoards {
                 BoardFilingChip(
-                    title: suggestedBoards.isEmpty ? "Choose board\u{2026}" : "More\u{2026}",
+                    title: "More\u{2026}",
                     isRecommended: false,
                     action: onMoreBoards
                 )
                 .help("Choose a board")
             }
-
-            if let newBoardName = suggestedNewBoardName {
-                Text("suggests new board \u{201C}\(newBoardName)\u{201D}")
-                    .font(.groveMeta)
-                    .foregroundStyle(Color.textTertiary)
-                    .lineLimit(1)
-            }
         }
-    }
-
-    /// Set only when the engine proposed a board that doesn't exist yet —
-    /// there's nothing to file into, so the name is offered as a hint.
-    private var suggestedNewBoardName: String? {
-        guard suggestedBoards.isEmpty,
-              let decision = BoardSuggestionMetadata.decision(from: item),
-              decision.mode == .create,
-              !decision.suggestedName.isEmpty else { return nil }
-        return decision.suggestedName
     }
 }
 

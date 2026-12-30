@@ -4,8 +4,8 @@ import SwiftUI
 struct ShortcutsSettingsView: View {
     var body: some View {
         Form {
-            Section("Capture") {
-                shortcutRow("Capture", shortcut: "⌘N")
+            Section("Add") {
+                shortcutRow("Add", shortcut: "⌘N")
                 shortcutRow("New Note", shortcut: "⌘⇧N")
             }
 

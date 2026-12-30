@@ -21,6 +21,10 @@ struct FinishReadingView: View {
     @State private var nearby: NearbyReading.Result?
     @FocusState private var isWriting: Bool
 
+    /// Sentences begun and not finished, until the app quits. Escape means
+    /// "not yet", which must not throw the words away.
+    @MainActor private static var begun: [UUID: String] = [:]
+
     private var marks: [ReflectionBlock] {
         item.reflections
             .filter { !$0.content.isEmpty || !($0.highlight ?? "").isEmpty }
@@ -48,7 +52,14 @@ struct FinishReadingView: View {
         #if os(macOS)
         .frame(width: 620, height: 560)
         #endif
-        .onAppear { isWriting = true }
+        .onAppear {
+            sentence = Self.begun[item.id] ?? ""
+            isWriting = true
+            #if os(macOS)
+            if hasSentence { FieldCursor.moveToEnd() }
+            #endif
+        }
+        .onChange(of: sentence) { Self.begun[item.id] = hasSentence ? sentence : nil }
     }
 
     // MARK: - Writing
@@ -101,6 +112,7 @@ struct FinishReadingView: View {
 
     private func finish() {
         ReadingDesk.finish(item, sentence: sentence, in: modelContext)
+        Self.begun[item.id] = nil
         isFinished = true
         Task {
             let items: [Item] = modelContext.fetchAll()
@@ -147,6 +159,13 @@ struct FinishReadingView: View {
             Button("Done") { dismiss() }
                 .buttonStyle(.grove(.primary))
                 .keyboardShortcut(.defaultAction)
+                .background {
+                    // Escape closes this page as it closed the one before.
+                    Button("") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
             Button("Keep reading this") {
                 ReadingDesk.reopen(item, in: modelContext)
                 dismiss()

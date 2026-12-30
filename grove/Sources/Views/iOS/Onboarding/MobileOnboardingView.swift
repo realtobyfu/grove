@@ -2,7 +2,7 @@ import SwiftUI
 
 /// First-launch welcome adapted for mobile — full-screen presentation.
 /// One page: what Grove is, then straight into the app. (The coach-mark
-/// guide is macOS-only, so mobile ends with a capture prompt instead.)
+/// guide is macOS-only, so mobile ends with a hint where to start.)
 struct MobileOnboardingView: View {
     @Environment(OnboardingService.self) private var onboarding
 
@@ -53,18 +53,17 @@ struct MobileOnboardingView: View {
                     .font(.groveTitle)
                     .foregroundStyle(Color.textPrimary)
 
-                Text("A thinking space for ideas that grow.")
+                Text("Read, mark, and write down what you think.")
                     .font(.groveBody)
                     .foregroundStyle(Color.textSecondary)
                     .multilineTextAlignment(.center)
             }
 
             VStack(alignment: .leading, spacing: Spacing.md) {
-                featureRow(icon: "square.and.arrow.down", text: "Capture on Today, or share from any app")
-                featureRow(icon: "tray.2", text: "Swipe inbox items left to keep or file, right to drop")
-                featureRow(icon: "square.grid.2x2", text: "Group what you keep into boards by project or topic")
-                featureRow(icon: "highlighter", text: "Highlight as you read, and reflect in your own words")
-                featureRow(icon: "bubble.left.and.bubble.right", text: "Think it through in Chat with Grove")
+                featureRow(icon: "link", text: "Save links, notes and ideas, or share from any app")
+                featureRow(icon: "book", text: "Read them here, and mark what matters")
+                featureRow(icon: "checkmark", text: "Finish a piece with one sentence of your own")
+                featureRow(icon: "questionmark.circle", text: "Gather what you read under a question or a board")
             }
             .padding(.horizontal, Spacing.xl)
         }

@@ -18,6 +18,10 @@ struct RichMarkdownEditor: View {
     var sourceItem: Item?
     var minHeight: CGFloat = 80
     var proseMode: Bool = false
+    /// Shown while there is no text.
+    var placeholder: String? = nil
+    /// A new number puts the cursor in the text.
+    var focusRequest = 0
 
     @Environment(\.modelContext) private var modelContext
     @Query private var allItems: [Item]
@@ -167,8 +171,23 @@ struct RichMarkdownEditor: View {
 
     // MARK: - Prose Toolbar
 
+    /// One line at every width: the icons move together first, then the number
+    /// of words goes.
     private var proseToolbar: some View {
-        HStack(spacing: Spacing.lg) {
+        ViewThatFits(in: .horizontal) {
+            proseToolbarRow(spacing: Spacing.lg, showsCount: true)
+            proseToolbarRow(spacing: Spacing.xs, showsCount: true)
+            proseToolbarRow(spacing: Spacing.xs, showsCount: false)
+        }
+        // The first icon stands in the middle of its place, and starts where
+        // the text does.
+        .padding(.leading, 34)
+        .padding(.trailing, 40)
+        .padding(.vertical, Spacing.sm)
+    }
+
+    private func proseToolbarRow(spacing: CGFloat, showsCount: Bool) -> some View {
+        HStack(spacing: spacing) {
             toolbarButton("Bold", icon: "bold", shortcut: "B") {
                 editingProxy.wrapSelection(prefix: "**", suffix: "**")
             }
@@ -188,8 +207,10 @@ struct RichMarkdownEditor: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
             .foregroundStyle(Color.textSecondary)
             .help("Heading")
 
@@ -212,18 +233,21 @@ struct RichMarkdownEditor: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
             .foregroundStyle(Color.textSecondary)
             .help("More")
 
-            Spacer()
-            Text(wordCountLabel)
-                .font(.groveMeta)
-                .foregroundStyle(Color.textTertiary)
+            Spacer(minLength: 0)
+            if showsCount, !text.isEmpty {
+                Text(wordCountLabel)
+                    .font(.groveMeta)
+                    .foregroundStyle(Color.textTertiary)
+                    .fixedSize()
+            }
         }
-        .padding(.horizontal, 40)
-        .padding(.vertical, Spacing.sm)
     }
 
     private var editorContent: some View {
@@ -231,10 +255,26 @@ struct RichMarkdownEditor: View {
             text: $text,
             minHeight: minHeight,
             fontSize: proseMode ? MarkdownTypeSpec.proseBodySize : 15,
-            textInset: proseMode ? NSSize(width: 40, height: 8) : NSSize(width: 8, height: 8),
+            // The text system adds 5 points of its own, which makes 40.
+            textInset: proseMode ? NSSize(width: 35, height: 8) : NSSize(width: 8, height: 8),
             onWikiTrigger: handleWikiTrigger,
-            editorProxy: editingProxy
+            editorProxy: editingProxy,
+            focusRequest: focusRequest
         )
+        .overlay(alignment: .topLeading) {
+            if let placeholder, text.isEmpty {
+                Text(placeholder)
+                    .font(.custom(
+                        MarkdownTypeSpec.FontName.body,
+                        fixedSize: proseMode ? MarkdownTypeSpec.proseBodySize : 15
+                    ))
+                    .foregroundStyle(Color.textMuted)
+                    .padding(.leading, proseMode ? 40 : 13)
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     private func handleWikiTrigger(_ searchText: String?) {
@@ -362,6 +402,7 @@ struct MarkdownNSTextView: NSViewRepresentable {
     var textInset: NSSize = NSSize(width: 8, height: 8)
     var onWikiTrigger: ((String?) -> Void)?
     var editorProxy: MarkdownEditingProxy? = nil
+    var focusRequest = 0
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -441,6 +482,15 @@ struct MarkdownNSTextView: NSViewRepresentable {
             textView.selectedRanges = selectedRanges
             context.coordinator.endProgrammaticUpdate()
         }
+
+        if context.coordinator.lastFocusRequest != focusRequest {
+            context.coordinator.lastFocusRequest = focusRequest
+            // After this update, which the focus would otherwise change again.
+            Task { @MainActor [weak textView] in
+                guard let textView else { return }
+                textView.window?.makeFirstResponder(textView)
+            }
+        }
     }
 
     // MARK: - Coordinator
@@ -449,11 +499,13 @@ struct MarkdownNSTextView: NSViewRepresentable {
     class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MarkdownNSTextView
         weak var textView: HighlightingTextView?
+        var lastFocusRequest: Int
         private var isUpdating = false
         private var lastWikiQuery: String??
 
         init(_ parent: MarkdownNSTextView) {
             self.parent = parent
+            lastFocusRequest = parent.focusRequest
         }
 
         func beginProgrammaticUpdate() {
@@ -1196,8 +1248,10 @@ class HighlightingTextView: NSTextView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let hasFormattingModifier = event.modifierFlags.contains(.command) || event.modifierFlags.contains(.control)
-        guard hasFormattingModifier else {
+        // Every view in the window is asked, so only the text being written in
+        // may answer. Command alone: ⌘⇧B is New Board, and ⌃E ends a line.
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard modifiers == .command, window?.firstResponder === self else {
             return super.performKeyEquivalent(with: event)
         }
 

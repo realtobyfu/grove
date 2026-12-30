@@ -155,6 +155,17 @@ final class ContentViewModel {
         }
     }
 
+    // MARK: - Pages
+
+    /// Shows a page. Choosing the page that is already selected leaves the
+    /// piece opened from it, which setting `selection` alone would not do.
+    func show(_ page: SidebarItem?) {
+        showSearch = false
+        selectedItem = nil
+        openedItem = nil
+        selection = page
+    }
+
     // MARK: - Focus Mode
 
     /// Sidebar collapse and rail change are driven from a single

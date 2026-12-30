@@ -52,6 +52,9 @@ struct HighlightQuoteChip: View {
 
             trailingAffordances
         }
+        // The rule is as tall as the quote. Left open, it takes all the height a
+        // panel has and pushes what follows down the page.
+        .fixedSize(horizontal: false, vertical: true)
         .animation(.easeOut(duration: 0.15), value: isExpanded)
         .animation(.easeInOut(duration: 0.15), value: isHovered)
         .onHover { isHovered = $0 }

@@ -16,7 +16,7 @@ struct ItemInspectorPanel: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Board.sortOrder) private var allBoards: [Board]
+    @Query(sort: Board.inOrder) private var allBoards: [Board]
 
     @State private var showBoardPicker = false
     @State private var showConnectionPicker = false
@@ -445,25 +445,28 @@ struct ItemInspectorPanel: View {
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 sectionHeader("Tags") {
-                    Button {
-                        suggestTags()
-                    } label: {
-                        Group {
-                            if isSuggestingTags {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Text("Suggest")
-                                    .font(.groveMeta)
-                                    .foregroundStyle(Color.textSecondary)
+                    // Without AI there is nothing to suggest with.
+                    if LLMServiceConfig.isConfigured {
+                        Button {
+                            suggestTags()
+                        } label: {
+                            Group {
+                                if isSuggestingTags {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Text("Suggest")
+                                        .font(.groveMeta)
+                                        .foregroundStyle(Color.textSecondary)
+                                }
                             }
+                            .frame(minHeight: LayoutDimensions.minTouchTarget)
+                            .contentShape(Rectangle())
                         }
-                        .frame(minHeight: LayoutDimensions.minTouchTarget)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .disabled(isSuggestingTags || isEnrichingItem)
+                        .accessibilityLabel("Suggest tags for this item")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isSuggestingTags || isEnrichingItem)
-                    .accessibilityLabel("Suggest tags for this item")
                 }
 
                 if !item.tags.isEmpty {

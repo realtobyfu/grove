@@ -73,19 +73,29 @@ private struct DeskSheet: View {
                     .font(isLead ? .groveTitleLarge : .groveListTitle)
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(4)
+                    // Wraps in a narrow column instead of ending in dots.
+                    .fixedSize(horizontal: false, vertical: true)
                 if isLead, let about = ReadingDesk.about(item) {
                     Text(about)
                         .font(.groveBodySecondary)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 // The space is kept whether or not the text is on this device,
                 // so the length is always the time left and nothing moves.
-                Text(text ?? "")
-                    .font(.custom("Newsreader-Regular", size: textSize))
-                    .foregroundStyle(Color.textTertiary)
+                Text(" ")
                     .lineLimit(lineCount, reservesSpace: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Laid over the space at its full length and cut there, so
+                    // it fades out and never ends in an ellipsis.
+                    .overlay(alignment: .topLeading) {
+                        Text(text ?? "")
+                            .foregroundStyle(Color.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .clipped()
+                    .font(.custom("Newsreader-Regular", size: textSize))
                     .overlay { if text?.isEmpty == true { unknownLines } }
                     .mask { fade }
                     .padding(.top, Spacing.xs)
@@ -169,6 +179,8 @@ struct SheetWall: Layout {
     var leadWidth: CGFloat = 300
     var minimumWidth: CGFloat = 180
     var maximumWidth: CGFloat = 230
+    /// How much wider than planned the columns may get to fill the page.
+    static let maximumStretch: CGFloat = 1.3
 
     struct Plan {
         var frames: [CGRect] = []
@@ -211,12 +223,28 @@ struct SheetWall: Layout {
         height: (Int, CGFloat) -> CGFloat
     ) -> Plan {
         guard count > 0 else { return Plan() }
-        let lead = min(leadWidth, width)
+        var lead = min(leadWidth, width)
         let room = width - lead
-        let narrowCount = max(0, Int(room / (minimumWidth + spacing)))
-        let narrowWidth = narrowCount > 0
-            ? min(maximumWidth, room / CGFloat(narrowCount) - spacing)
-            : 0
+        // No column is kept free for a sheet that is not there.
+        var narrowCount = min(count - 1, max(0, Int(room / (minimumWidth + spacing))))
+        var narrowWidth: CGFloat = 0
+        if narrowCount > 0 {
+            narrowWidth = min(maximumWidth, room / CGFloat(narrowCount) - spacing)
+            // The wall ends where the page does, not somewhere before it.
+            let gaps = CGFloat(narrowCount) * spacing
+            let planned = lead + CGFloat(narrowCount) * narrowWidth
+            let stretch = min(maximumStretch, max(1, (width - gaps) / planned))
+            lead *= stretch
+            narrowWidth *= stretch
+        } else if count > 1, width - spacing - minimumWidth >= leadWidth * 0.8 {
+            // Beside an open panel: both columns give a little, so the page is
+            // not one column with an empty strip next to it.
+            narrowCount = 1
+            narrowWidth = max(minimumWidth, (width - spacing) * 0.42)
+            lead = width - spacing - narrowWidth
+        } else {
+            lead = min(width, leadWidth * maximumStretch)
+        }
 
         // Each column: where it starts, how wide it is, how far it is filled.
         var columns: [(x: CGFloat, width: CGFloat, bottom: CGFloat)] = [(x: 0, width: lead, bottom: 0)]

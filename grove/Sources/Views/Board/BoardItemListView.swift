@@ -80,12 +80,6 @@ struct BoardItemListView: View {
         if let urlString = item.sourceURL, let url = URL(string: urlString),
            !item.isVideoLocalFile {
             Button {
-                openedItem = item
-                selectedItem = item
-            } label: {
-                Label("Read in App", systemImage: "doc.text.magnifyingglass")
-            }
-            Button {
                 #if os(macOS)
                 NSWorkspace.shared.open(url)
                 #else
@@ -104,7 +98,7 @@ struct BoardItemListView: View {
             let viewModel = ItemViewModel(modelContext: modelContext)
             viewModel.removeFromBoard(item, board: board)
         } label: {
-            Label("Remove from Board", systemImage: "folder.badge.minus")
+            Label(board.isQuestion ? "Remove from Question" : "Remove from Board", systemImage: "folder.badge.minus")
         }
 
         Button(role: .destructive) {

@@ -448,6 +448,7 @@ final class ItemReaderViewModel {
 
     func openBlockForEditing(_ block: ReflectionBlock, focusTrigger: @escaping () -> Void) {
         if isReflectionPanelCollapsed { isReflectionPanelCollapsed = false }
+        if editingBlock?.id != block.id { settleEditingBlock() }
         editingBlock = block
         withAnimation(.easeOut(duration: 0.25)) {
             showReflectionEditor = true
@@ -470,6 +471,7 @@ final class ItemReaderViewModel {
 
     func openReflectionEditor(type: ReflectionBlockType, content: String, highlight: String?, focusTrigger: @escaping () -> Void) {
         if isReflectionPanelCollapsed { isReflectionPanelCollapsed = false }
+        settleEditingBlock()
         let host = reflectionHost()
         let nextPosition = (host.reflections.map(\.position).max() ?? -1) + 1
         let block = ReflectionBlock(
@@ -501,33 +503,47 @@ final class ItemReaderViewModel {
         }
     }
 
-    func closeReflectionEditor() {
-        if let block = editingBlock {
-            // The block may live on a captured page item rather than the
-            // reader's own item (capture-on-write); operate on its owner.
-            let host = block.item ?? item
-            let trimmed = block.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            let hasHighlight = !(block.highlight ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            if trimmed.isEmpty && !hasHighlight {
-                // Empty block with no highlight -- clean up orphan.
-                // A pure highlight (empty content, non-empty highlight) is valid.
-                host.reflections.removeAll { $0.id == block.id }
-                modelContext.delete(block)
-                host.updatedAt = .now
-            } else {
-                promoteAfterWriting(host)
-                host.updatedAt = .now
-                if !trimmed.isEmpty {
-                    WikiLinkSync.sync(item: host, content: block.content, modelContext: modelContext)
-                }
+    /// Saves what was written, or removes a reflection nothing was written in.
+    /// Every way out of the editor comes through here; a way that did not left
+    /// an empty "Key Insight" behind.
+    private func settleEditingBlock() {
+        guard let block = editingBlock else { return }
+        editingBlock = nil
+        // The piece may have been deleted while the editor was open.
+        guard !block.isDeleted, block.modelContext != nil, block.item?.isDeleted != true else { return }
+        // The block may live on a captured page item rather than the
+        // reader's own item (capture-on-write); operate on its owner.
+        let host = block.item ?? item
+        let trimmed = block.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasHighlight = !(block.highlight ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if trimmed.isEmpty && !hasHighlight {
+            // Empty block with no highlight -- clean up orphan.
+            // A pure highlight (empty content, non-empty highlight) is valid.
+            host.reflections.removeAll { $0.id == block.id }
+            modelContext.delete(block)
+            host.updatedAt = .now
+        } else {
+            promoteAfterWriting(host)
+            host.updatedAt = .now
+            if !trimmed.isEmpty {
+                WikiLinkSync.sync(item: host, content: block.content, modelContext: modelContext)
             }
-            try? modelContext.save()
         }
+        try? modelContext.save()
+    }
+
+    /// The reader is leaving the piece. The window restores its panels itself.
+    func leaveReflectionEditor() {
+        settleEditingBlock()
+        showReflectionEditor = false
+    }
+
+    func closeReflectionEditor() {
+        settleEditingBlock()
         withAnimation(.easeOut(duration: 0.25)) {
             showReflectionEditor = false
         }
-        editingBlock = nil
         NotificationCenter.default.post(name: .groveExitFocusMode, object: nil)
     }
 

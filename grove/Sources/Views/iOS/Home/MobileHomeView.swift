@@ -7,7 +7,7 @@ struct MobileHomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Item.createdAt, order: .reverse) private var allItemsByDate: [Item]
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     @Environment(iPadReaderCoordinator.self) private var readerCoordinator: iPadReaderCoordinator?
     @State private var isInboxExpanded = false
@@ -67,7 +67,7 @@ struct MobileHomeView: View {
             MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
         }
         .toolbar {
-            // The iPad's sidebar has its own Capture button.
+            // The iPad's sidebar has its own Add button.
             if horizontalSizeClass == .compact {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showCaptureSheet = true } label: {
@@ -123,6 +123,13 @@ struct MobileHomeView: View {
                         dimensions[.leading]
                     }
                     .listRowBackground(Color.bgPrimary)
+                    // Same edge as the desk and the Inbox line above.
+                    .listRowInsets(EdgeInsets(
+                        top: Spacing.xsm,
+                        leading: LayoutDimensions.contentPaddingH,
+                        bottom: Spacing.xsm,
+                        trailing: LayoutDimensions.contentPaddingH
+                    ))
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button {
                             keepItem(item)
@@ -217,6 +224,7 @@ struct MobileHomeView: View {
             assignToBoard(item, board: existing)
         } else {
             let board = Board(title: cleaned)
+            board.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(board)
             assignToBoard(item, board: board)
         }

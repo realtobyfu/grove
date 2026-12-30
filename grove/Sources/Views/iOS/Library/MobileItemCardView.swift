@@ -34,6 +34,7 @@ struct MobileItemCardView: View {
                     Text(item.boards.first?.title ?? "Unfiled")
                         .font(.groveMeta)
                         .foregroundStyle(Color.textTertiary)
+                        .lineLimit(1)
 
                     // Source domain
                     if let sourceURL = item.sourceURL,

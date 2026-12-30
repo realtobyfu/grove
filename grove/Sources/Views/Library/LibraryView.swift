@@ -1,11 +1,9 @@
 import SwiftUI
 import SwiftData
-import Combine
 
 // MARK: - Library Sort Option
 
 /// User-selectable sort order for the library list.
-/// Search-result ranking (fuzzy score) is unaffected.
 ///
 /// Persisted by raw value through `@AppStorage("librarySortOption")`. A stored
 /// value with no matching case (e.g. "depth", from the removed Depth sort)
@@ -39,8 +37,8 @@ enum LibrarySortOption: String, CaseIterable, Identifiable {
 
 // MARK: - LibraryView
 
-/// Full library: persistent search bar + all items in reverse-chronological order.
-/// Boards act as filter chips to narrow the item list.
+/// Everything the user kept, newest first. The boards in a line above the list
+/// narrow it. Search in the sidebar finds words.
 struct LibraryView: View {
     @Binding var selectedItem: Item?
     @Binding var openedItem: Item?
@@ -49,13 +47,9 @@ struct LibraryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query(sort: \Item.updatedAt, order: .reverse) private var allItems: [Item]
-    @Query(sort: \Board.sortOrder) private var allBoards: [Board]
+    @Query(sort: Board.inOrder) private var allBoards: [Board]
 
-    @State private var searchQuery: String = ""
     @State private var selectedBoardID: UUID? = nil
-    @State private var searchTask: Task<Void, Never>? = nil
-    @State private var filteredResults: [Item] = []
-    @State private var isSearching = false
     @State private var showingArchived = false
     @State private var itemToDelete: Item?
 
@@ -67,10 +61,14 @@ struct LibraryView: View {
     @State private var showBoardPicker = false
     @State private var showBulkDeleteConfirm = false
 
+    /// What the list was narrowed to when a piece was opened from it. Opening
+    /// one takes this page away, and Back should bring the same list.
+    private static var left: (boardID: UUID?, archived: Bool)?
+
     // MARK: - Computed
 
-    /// Items scoped to the board filter (if any), before text search
-    private var boardFilteredItems: [Item] {
+    /// The pieces in the list: one board's or all, archived or not, sorted.
+    private var displayedItems: [Item] {
         let base: [Item]
         if let boardID = selectedBoardID,
            let board = allBoards.first(where: { $0.id == boardID }) {
@@ -94,13 +92,15 @@ struct LibraryView: View {
         return sortOption.sorted(statusFiltered)
     }
 
-    /// Displayed items: search-filtered or default
-    private var displayedItems: [Item] {
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return boardFilteredItems
-        }
-        return filteredResults
+    /// Questions have their own page, so only boards are named above the list.
+    private var filterBoards: [Board] {
+        allBoards.filter { !$0.isQuestion || $0.id == selectedBoardID }
+    }
+
+    private var emptyText: String {
+        if showingArchived { return "Nothing is archived here." }
+        if selectedBoardID != nil { return "Nothing on this board yet." }
+        return "What you keep is listed here."
     }
 
     // MARK: - Body
@@ -112,7 +112,7 @@ struct LibraryView: View {
             } message: {
                 Text("\"\(itemToDelete?.title ?? "")\" will be permanently deleted.")
             }
-            .alert("Delete \(selectedIDs.count) Items", isPresented: $showBulkDeleteConfirm) {
+            .alert(selectedItems.count == 1 ? "Delete 1 Item" : "Delete \(selectedItems.count) Items", isPresented: $showBulkDeleteConfirm) {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) {
                     performBulkDelete()
@@ -131,26 +131,21 @@ struct LibraryView: View {
                 .padding(.horizontal, LayoutDimensions.contentPaddingH)
                 .padding(.top, LayoutDimensions.contentPaddingTop)
 
-            LibrarySearchBar(
-                searchQuery: $searchQuery,
-                isSearching: isSearching,
-                isMultiSelectMode: isMultiSelectMode,
-                onEndMultiSelect: {
-                    withAnimation(.easeInOut(duration: 0.15)) { exitMultiSelect() }
-                }
-            )
-
-            LibraryBoardFilterBar(
-                boards: allBoards,
-                selectedBoardID: $selectedBoardID
-            )
+            if filterBoards.isEmpty {
+                Spacer().frame(height: Spacing.md)
+            } else {
+                LibraryBoardFilterBar(
+                    boards: filterBoards,
+                    selectedBoardID: $selectedBoardID
+                )
+            }
 
             Divider()
 
             ZStack(alignment: .bottom) {
                 LibraryListView(
                     displayedItems: displayedItems,
-                    searchQuery: searchQuery,
+                    emptyText: emptyText,
                     isMultiSelectMode: isMultiSelectMode,
                     selectedIDs: selectedIDs,
                     selectedItem: $selectedItem,
@@ -165,24 +160,26 @@ struct LibraryView: View {
                     onDeleteRequest: { itemToDelete = $0 }
                 )
 
-                if isMultiSelectMode && !selectedIDs.isEmpty {
+                if isMultiSelectMode {
                     multiSelectToolbar
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
         .navigationTitle("Library")
-        .onChange(of: searchQuery) { _, newValue in
-            scheduleSearch(query: newValue)
+        .onAppear {
+            guard let left = Self.left else { return }
+            Self.left = nil
+            selectedBoardID = allBoards.contains { $0.id == left.boardID } ? left.boardID : nil
+            showingArchived = left.archived
         }
-        .onChange(of: selectedBoardID) { _, _ in
-            scheduleSearch(query: searchQuery)
+        .onDisappear {
+            guard openedItem != nil else { return }
+            Self.left = (selectedBoardID, showingArchived)
         }
-        .onChange(of: showingArchived) { _, _ in
-            scheduleSearch(query: searchQuery)
-        }
-        .onChange(of: allItems.count) { _, _ in
-            scheduleSearch(query: searchQuery)
+        .onChange(of: allBoards.map(\.id)) { _, ids in
+            // The board the list was narrowed to is gone.
+            if let id = selectedBoardID, !ids.contains(id) { selectedBoardID = nil }
         }
         .onKeyPress(.escape) {
             guard isMultiSelectMode else { return .ignored }
@@ -260,7 +257,8 @@ struct LibraryView: View {
 
     /// Currently selected items in multi-select mode
     private var selectedItems: [Item] {
-        displayedItems.filter { selectedIDs.contains($0.id) }
+        guard !selectedIDs.isEmpty else { return [] }
+        return displayedItems.filter { selectedIDs.contains($0.id) }
     }
 
     private func performBulkArchive() {
@@ -286,64 +284,75 @@ struct LibraryView: View {
 
     // MARK: - Multi-Select Toolbar
 
+    /// Shown as soon as the user is choosing, so there is always a way out.
     private var multiSelectToolbar: some View {
-        HStack(spacing: Spacing.md) {
-            Text("\(selectedIDs.count) selected")
-                .font(.groveBadge)
-                .foregroundStyle(Color.textSecondary)
-                .padding(.horizontal, Spacing.sm)
-                .padding(.vertical, 3)
-                .background(Color.accentBadge)
-                .clipShape(RoundedRectangle(cornerRadius: Radius.control))
-
-            Spacer()
-
-            Button {
-                showBoardPicker = true
-            } label: {
-                Label("Move to Board\u{2026}", systemImage: "folder")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(Color.textPrimary)
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut("m", modifiers: [.command, .shift])
-
-            Button {
-                performBulkArchive()
-            } label: {
-                Label(showingArchived ? "Unarchive" : "Archive",
-                      systemImage: showingArchived ? "tray.and.arrow.up" : "archivebox")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(Color.textPrimary)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                showBulkDeleteConfirm = true
-            } label: {
-                Label("Delete", systemImage: "trash")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(Color.textSecondary)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                exitMultiSelect()
-            } label: {
-                Text("Done")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(Color.textSecondary)
-            }
-            .buttonStyle(.plain)
+        let count = selectedItems.count
+        return ViewThatFits(in: .horizontal) {
+            multiSelectRow(count).labelStyle(.titleAndIcon)
+            // Icons alone where the words would break over two lines.
+            multiSelectRow(count).labelStyle(.iconOnly)
         }
-        .padding(.horizontal, Spacing.md)
+        .padding(.horizontal, LayoutDimensions.contentPaddingH)
         .padding(.vertical, Spacing.md)
-        .background(Color.bgCard)
+        .background(Color.bgPrimary)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(Color.borderPrimary)
                 .frame(height: 1)
         }
+    }
+
+    private func multiSelectRow(_ count: Int) -> some View {
+        HStack(spacing: Spacing.lg) {
+            Text("\(count) selected")
+                .foregroundStyle(Color.textSecondary)
+                .monospacedDigit()
+
+            Spacer(minLength: 0)
+
+            Group {
+                Button {
+                    showBoardPicker = true
+                } label: {
+                    Label("Move to Board\u{2026}", systemImage: "folder")
+                        .contentShape(Rectangle())
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .help("Move to Board")
+
+                Button {
+                    performBulkArchive()
+                } label: {
+                    Label(showingArchived ? "Unarchive" : "Archive",
+                          systemImage: showingArchived ? "tray.and.arrow.up" : "archivebox")
+                        .contentShape(Rectangle())
+                }
+                .help(showingArchived ? "Unarchive" : "Archive")
+
+                Button {
+                    showBulkDeleteConfirm = true
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                        .contentShape(Rectangle())
+                }
+                .help("Delete")
+            }
+            .foregroundStyle(count == 0 ? Color.textMuted : Color.textPrimary)
+            .disabled(count == 0)
+
+            Button {
+                exitMultiSelect()
+            } label: {
+                Text("Done")
+                    .contentShape(Rectangle())
+            }
+            .foregroundStyle(Color.textSecondary)
+            // The list never has the keyboard, so Escape has to come from here.
+            .keyboardShortcut(.cancelAction)
+        }
+        .buttonStyle(.plain)
+        .font(.groveBodySmall)
+        .lineLimit(1)
     }
 
     // MARK: - Board Picker Sheet
@@ -358,80 +367,16 @@ struct LibraryView: View {
                 showBoardPicker = false
                 performMove(to: board)
             },
+            onCreate: { name in
+                showBoardPicker = false
+                guard let board = BoardViewModel(modelContext: modelContext)
+                    .createBoard(title: name, icon: nil) else { return }
+                performMove(to: board)
+            },
             onSelectUnfiled: {
                 showBoardPicker = false
                 performMove(to: nil)
             }
         )
-    }
-
-    // MARK: - Debounced Search
-
-    private func scheduleSearch(query: String) {
-        searchTask?.cancel()
-        searchTask = nil
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            filteredResults = []
-            isSearching = false
-            return
-        }
-
-        isSearching = true
-        let candidates = boardFilteredItems
-        let ctx = modelContext
-
-        searchTask = MainActorTaskScheduler.schedule(after: .milliseconds(300)) {
-            filteredResults = performSearch(query: trimmed, candidates: candidates, context: ctx)
-            isSearching = false
-        }
-    }
-
-    private func performSearch(query: String, candidates: [Item], context: ModelContext) -> [Item] {
-        let lower = query.lowercased()
-
-        // Score each item
-        var scored: [(item: Item, score: Double)] = []
-
-        // Fetch reflection content for content matching
-        let reflectionDescriptor = FetchDescriptor<ReflectionBlock>()
-        let allReflections = (try? context.fetch(reflectionDescriptor)) ?? []
-        let reflectionsByItem: [UUID: [ReflectionBlock]] = Dictionary(grouping: allReflections) { block in
-            block.item?.id ?? UUID()
-        }
-
-        for item in candidates {
-            var score: Double = 0
-
-            // Title match (highest weight)
-            let titleScore = FuzzySearchScorer.score(normalizedQuery: lower, in: item.title.lowercased()) * 1.0
-            score = max(score, titleScore)
-
-            // Content match
-            let contentScore = FuzzySearchScorer.score(normalizedQuery: lower, in: item.retrievalText.lowercased()) * 0.7
-            score = max(score, contentScore)
-
-            // Tag match
-            for tag in item.tags {
-                let tagScore = FuzzySearchScorer.score(normalizedQuery: lower, in: tag.name.lowercased()) * 0.8
-                score = max(score, tagScore)
-            }
-
-            // Reflection content match
-            if let reflections = reflectionsByItem[item.id] {
-                for block in reflections {
-                    let reflScore = FuzzySearchScorer.score(normalizedQuery: lower, in: block.content.lowercased()) * 0.6
-                    score = max(score, reflScore)
-                }
-            }
-
-            if score > 0 {
-                scored.append((item: item, score: score))
-            }
-        }
-
-        return scored
-            .sorted { $0.score > $1.score }
-            .map(\.item)
     }
 }

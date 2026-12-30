@@ -17,41 +17,29 @@ struct SyncSettingsSections: View {
     @State private var syncEnabled = SyncSettings.syncEnabled
     @State private var showRestartAlert = false
 
+    private var needsRestart: Bool { syncEnabled != syncService.isSyncConfigured }
+
     var body: some View {
         Group {
             Section("iCloud Sync") {
                 Toggle("Keep my library in iCloud", isOn: $syncEnabled)
                     .onChange(of: syncEnabled) { _, newValue in
-                        guard newValue else {
-                            SyncSettings.syncEnabled = false
-                            showRestartAlert = true
-                            return
-                        }
-
                         SyncSettings.syncEnabled = newValue
-                        showRestartAlert = true
+                        // Switched back to what is running: nothing to restart for.
+                        showRestartAlert = needsRestart
                     }
 
                 Text("Sync your library across devices.")
                     .font(.groveBodySmall)
                     .foregroundStyle(Color.textSecondary)
 
-                HStack(spacing: Spacing.sm) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(Color.textPrimary)
-                        .font(.groveBodySmall)
-                    Text("Restart Grove after changing sync.")
-                        .font(.groveBodySmall)
-                        .foregroundStyle(Color.textPrimary)
-                        .fontWeight(.semibold)
-                }
             }
 
             Section("Status") {
                 HStack(spacing: Spacing.sm) {
                     Image(systemName: syncEnabled ? "icloud" : "icloud.slash")
                         .foregroundStyle(syncEnabled ? Color.textPrimary : Color.textSecondary)
-                    Text(syncEnabled != syncService.isSyncConfigured
+                    Text(needsRestart
                          ? "Saved locally. Restart to apply sync settings."
                          : syncService.status.label)
                         .font(.groveBodySecondary)

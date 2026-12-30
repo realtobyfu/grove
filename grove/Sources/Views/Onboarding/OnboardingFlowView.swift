@@ -64,12 +64,8 @@ struct OnboardingFlowView: View {
                     .foregroundStyle(Color.textSecondary)
                 #endif
             }
+            // The icon has its own shape and needs no frame around it.
             .frame(width: 48, height: 48)
-            .clipShape(.rect(cornerRadius: Radius.card))
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.card)
-                    .stroke(Color.borderPrimary, lineWidth: 1)
-            )
             .scaleEffect(iconAppeared ? 1.0 : 0.8)
             .opacity(iconAppeared ? 1.0 : 0.0)
             .onAppear {
@@ -84,7 +80,7 @@ struct OnboardingFlowView: View {
                 .foregroundStyle(Color.textPrimary)
 
             // Tagline
-            Text("Capture, organize, and reflect.")
+            Text("Read, mark, and write down what you think.")
                 .font(.groveGhostText)
                 .foregroundStyle(Color.textSecondary)
 
@@ -98,23 +94,19 @@ struct OnboardingFlowView: View {
 
                 featureRow(
                     icon: "link",
-                    description: "Save links, notes, and ideas from anywhere"
-                )
-                featureRow(
-                    icon: "square.grid.2x2",
-                    description: "File what you keep into boards by project or topic"
+                    description: "Save links, notes and ideas"
                 )
                 featureRow(
                     icon: "book",
-                    description: "Read here when it suits you, and keep highlights"
+                    description: "Read them here, and mark what matters"
                 )
                 featureRow(
-                    icon: "highlighter",
-                    description: "Turn a highlight into a reflection in your own words"
+                    icon: "checkmark",
+                    description: "Finish a piece with one sentence of your own"
                 )
                 featureRow(
-                    icon: "bubble.left.and.bubble.right",
-                    description: "Think it through in Chat, grounded in your library"
+                    icon: "questionmark.circle",
+                    description: "Gather what you read under a question or a board"
                 )
             }
             .frame(maxWidth: .infinity, alignment: .leading)

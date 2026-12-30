@@ -7,7 +7,7 @@ struct MobileLibraryView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(iPadReaderCoordinator.self) private var readerCoordinator: iPadReaderCoordinator?
     @Query(sort: \Item.updatedAt, order: .reverse) private var allItems: [Item]
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     @State private var searchText: String = ""
     @State private var localSelectedBoardID: UUID?
@@ -68,7 +68,8 @@ struct MobileLibraryView: View {
 
     var body: some View {
         Group {
-            if allItems.isEmpty {
+            // With a board there are chips to show, so a new one is not hidden.
+            if allItems.isEmpty && boards.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     // A question can come before anything is saved for it.
                     if let onOpenQuestions {
@@ -91,6 +92,10 @@ struct MobileLibraryView: View {
         .finishReadingSheet(item: $finishing, onOpenItem: open)
         .navigationDestination(item: $nearbyItem) { item in
             MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
+        }
+        // On every state of the page: Questions can open a piece from an empty one.
+        .navigationDestination(for: MobileItemRoute.self) { route in
+            MobileItemRouteDestinationView(route: route)
         }
         .navigationTitle("Library")
         .searchable(text: $searchText, prompt: "Search items")
@@ -152,6 +157,10 @@ struct MobileLibraryView: View {
                 }
             }
 
+            if displayedItems.isEmpty, selectedBoardModel?.items.isEmpty != true {
+                noItemsState
+            }
+
             // Items
             ForEach(displayedItems) { item in
                 openItemRow(item: item) {
@@ -174,9 +183,6 @@ struct MobileLibraryView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Color.bgPrimary)
-        .navigationDestination(for: MobileItemRoute.self) { route in
-            MobileItemRouteDestinationView(route: route)
-        }
     }
 
     // MARK: - Board filter chips
@@ -184,7 +190,7 @@ struct MobileLibraryView: View {
     private var boardFilterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Spacing.sm) {
-                FilterChip(label: "All", isActive: selectedBoardID == nil) {
+                FilterChip(label: "All", isActive: selectedBoardModel == nil) {
                     selectedBoardID = nil
                 }
 
@@ -282,6 +288,25 @@ struct MobileLibraryView: View {
         GroveEmptyState(
             title: "Nothing on this board yet.",
             detail: "Tap + and choose Add link or note to put something here."
+        )
+        .listRowBackground(Color.bgPrimary)
+        .listRowInsets(EdgeInsets(
+            top: 0,
+            leading: LayoutDimensions.contentPaddingH,
+            bottom: 0,
+            trailing: LayoutDimensions.contentPaddingH
+        ))
+        .listRowSeparator(.hidden)
+    }
+
+    /// Nothing matches the search, or nothing is saved while boards exist.
+    private var noItemsState: some View {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return GroveEmptyState(
+            title: query.isEmpty ? "Nothing saved yet." : "Nothing matches \u{201C}\(query)\u{201D}.",
+            detail: query.isEmpty
+                ? "Links and notes you save will be kept here."
+                : "Try a shorter word or a different spelling."
         )
         .listRowBackground(Color.bgPrimary)
         .listRowInsets(EdgeInsets(

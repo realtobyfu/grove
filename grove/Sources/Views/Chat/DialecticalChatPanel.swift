@@ -167,12 +167,13 @@ struct DialecticalChatPanel: View {
     // MARK: - Header
 
     private var headerBar: some View {
-        HStack(spacing: Spacing.sm) {
+        HStack(spacing: Spacing.xs) {
             Text("CHAT")
                 .font(.groveSectionHeader)
                 .textCase(.uppercase)
                 .tracking(1.2)
                 .foregroundStyle(Color.textMuted)
+                .fixedSize()
 
             Spacer()
 
@@ -184,7 +185,8 @@ struct DialecticalChatPanel: View {
             newConversationButton
             closeButton
         }
-        .padding(.horizontal, Spacing.md)
+        .padding(.leading, Spacing.md)
+        .padding(.trailing, Spacing.sm)
         .padding(.vertical, Spacing.sm)
     }
 
@@ -195,31 +197,15 @@ struct DialecticalChatPanel: View {
             .foregroundStyle(Color.textSecondary)
             .lineLimit(1)
 
-        Button(role: .destructive) {
+        BarIcon("Delete Conversation", systemImage: "trash") {
             viewModel?.conversationToDelete = conversation
-        } label: {
-            Image(systemName: "trash")
-                .font(.groveBody)
-                .foregroundStyle(Color.textMuted)
         }
-        .buttonStyle(.plain)
-        .help("Delete conversation")
-        .accessibilityLabel("Delete conversation \(conversation.displayTitle)")
-        .accessibilityHint("Permanently removes this conversation.")
     }
 
     private var conversationListButton: some View {
-        Button {
+        BarIcon("All Conversations", systemImage: "list.bullet") {
             viewModel?.showConversationList.toggle()
-        } label: {
-            Image(systemName: "list.bullet")
-                .font(.groveBody)
-                .foregroundStyle(Color.textMuted)
         }
-        .buttonStyle(.plain)
-        .help("All conversations")
-        .accessibilityLabel("Show all conversations")
-        .accessibilityHint("Opens the conversation history popover.")
         .popover(isPresented: showConversationListBinding) {
             conversationListPopoverContent
         }
@@ -261,43 +247,20 @@ struct DialecticalChatPanel: View {
     }
 
     private var newConversationButton: some View {
-        Button {
+        BarIcon("New Conversation", systemImage: "plus") {
             viewModel?.startNewConversation(
                 selectedConversation: $selectedConversation,
                 currentBoard: currentBoard
             )
-        } label: {
-            Image(systemName: "plus")
-                .font(.groveBody)
-                .foregroundStyle(Color.textMuted)
         }
-        .buttonStyle(.plain)
-        .help("New conversation")
-        .accessibilityLabel("New conversation")
-        .accessibilityHint("Starts a new conversation.")
     }
 
     private var closeButton: some View {
-        Button {
+        BarIcon("Close Chat", systemImage: "xmark") {
             withAnimation(.easeInOut(duration: 0.2)) {
                 isVisible = false
             }
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.textMuted)
-                .padding(Spacing.xsm)
-                .background(Color.bgCard)
-                .clipShape(RoundedRectangle(cornerRadius: Radius.control))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Radius.control)
-                        .stroke(Color.borderPrimary, lineWidth: 1)
-                )
         }
-        .buttonStyle(.plain)
-        .help("Close chat")
-        .accessibilityLabel("Close Chat")
-        .accessibilityHint("Hides the Chat panel.")
     }
 
     // MARK: - Chat View
@@ -437,20 +400,13 @@ struct DialecticalChatPanel: View {
         }
     }
 
+    /// The panel already says its name above.
     private var emptyStateHeader: some View {
-        VStack(spacing: Spacing.lg) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 36))
-                .foregroundStyle(Color.textTertiary)
-            Text("Chat")
-                .font(.groveItemTitle)
-                .foregroundStyle(Color.textPrimary)
-            Text("Ask about what you have saved, or test an idea against it.")
-                .font(.groveBody)
-                .foregroundStyle(Color.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, Spacing.xl)
-        }
+        Text("Ask about what you have saved, or test an idea against it.")
+            .font(.groveBody)
+            .foregroundStyle(Color.textSecondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Spacing.xl)
     }
 
     private var emptyStateNewButton: some View {

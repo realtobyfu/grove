@@ -26,13 +26,12 @@ struct GeneralSettingsView: View {
             }
             #endif
 
-            Section("Onboarding") {
-                Button("Replay setup") {
+            Section("Welcome") {
+                Button("Show Welcome Again") {
                     onboarding.presentReplay()
                 }
                 .tint(Color.textPrimary)
-                .buttonStyle(.borderedProminent)
-
+                .buttonStyle(.bordered)
             }
 
             Section("Feedback") {

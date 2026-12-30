@@ -7,7 +7,7 @@ import SwiftData
 struct NoteWriterPanelView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     @Binding var isPresented: Bool
     var currentBoardID: UUID?
@@ -20,6 +20,11 @@ struct NoteWriterPanelView: View {
     @State private var content = ""
     @State private var savedDraftItem: Item?
     @State private var saveError: String?
+    /// The board that was open when the note was begun. Looking at another one
+    /// while writing does not file the note there.
+    @State private var startBoardID: UUID?
+    /// Goes up when the title is done and the text comes next.
+    @State private var bodyFocusRequest = 0
     @FocusState private var isTitleFocused: Bool
 
     var body: some View {
@@ -132,9 +137,17 @@ struct NoteWriterPanelView: View {
                     }
                 } label: {
                     Image(systemName: "link")
+                        .font(.groveBody)
+                        .foregroundStyle(Color.textMuted)
+                        .padding(Spacing.sm)
+                        .contentShape(Rectangle())
+                        .padding(-Spacing.sm)
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
+                .padding(.trailing, Spacing.sm)
                 .help("Insert a reference from this board")
                 .accessibilityLabel("Insert a source reference")
             }
@@ -145,6 +158,10 @@ struct NoteWriterPanelView: View {
                 Image(systemName: "xmark")
                     .font(.groveBody)
                     .foregroundStyle(Color.textMuted)
+                    // A place to hit around the cross, which stays where it was.
+                    .padding(Spacing.sm)
+                    .contentShape(Rectangle())
+                    .padding(-Spacing.sm)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close note writer")
@@ -166,6 +183,13 @@ struct NoteWriterPanelView: View {
         .font(.groveItemTitle)
         .foregroundStyle(Color.textPrimary)
         .focused($isTitleFocused)
+        #if os(macOS)
+        .onSubmit { bodyFocusRequest += 1 }
+        .onKeyPress(.tab) {
+            bodyFocusRequest += 1
+            return .handled
+        }
+        #endif
         .padding(.horizontal, 40)
         .padding(.vertical, Spacing.md)
     }
@@ -173,8 +197,20 @@ struct NoteWriterPanelView: View {
     // MARK: - Body Editor
 
     private var bodyEditor: some View {
+        #if os(macOS)
+        RichMarkdownEditor(
+            text: $content,
+            sourceItem: nil,
+            minHeight: 200,
+            proseMode: true,
+            placeholder: "Write here",
+            focusRequest: bodyFocusRequest
+        )
+        .frame(maxHeight: .infinity)
+        #else
         RichMarkdownEditor(text: $content, sourceItem: nil, minHeight: 200, proseMode: true)
             .frame(maxHeight: .infinity)
+        #endif
     }
 
     // MARK: - Actions
@@ -190,7 +226,7 @@ struct NoteWriterPanelView: View {
     private var referenceItems: [Item] {
         let note = editingItem ?? savedDraftItem
         let sourceBoards: [Board]
-        if let currentBoardID, let board = boards.first(where: { $0.id == currentBoardID }) {
+        if let startBoardID, let board = boards.first(where: { $0.id == startBoardID }) {
             sourceBoards = [board]
         } else {
             sourceBoards = note?.boards ?? []
@@ -216,6 +252,12 @@ struct NoteWriterPanelView: View {
         let noteContent = trimmedContent.isEmpty ? nil : trimmedContent
 
         if let existingNote = editingItem ?? savedDraftItem {
+            // Only looked at: it stays where it was among the recent notes.
+            if existingNote.title == noteTitle,
+               (existingNote.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == trimmedContent {
+                if notifyCreated { onCreated?(existingNote) }
+                return existingNote
+            }
             existingNote.title = noteTitle
             existingNote.content = noteContent
             existingNote.updatedAt = .now
@@ -232,7 +274,7 @@ struct NoteWriterPanelView: View {
             if notifyCreated { onCreated?(existingNote) }
             return existingNote
         } else {
-            let board: Board? = currentBoardID.flatMap { id in
+            let board: Board? = startBoardID.flatMap { id in
                 boards.first(where: { $0.id == id })
             }
             let note = Item(title: noteTitle, type: .note)
@@ -257,11 +299,15 @@ struct NoteWriterPanelView: View {
     }
 
     private func configureInitialContent() {
+        startBoardID = currentBoardID
         if let editingItem {
             title = editingItem.title
             content = editingItem.content ?? ""
         }
         isTitleFocused = true
+        #if os(macOS)
+        if !title.isEmpty { FieldCursor.moveToEnd() }
+        #endif
     }
 
     private func dismiss() {

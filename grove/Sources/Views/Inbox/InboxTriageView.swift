@@ -13,8 +13,11 @@ struct InboxTriageView: View {
     var isEmbedded: Bool = false
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Item.createdAt, order: .reverse) private var allItems: [Item]
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
     @State private var focusedIndex: Int = 0
+    /// Marks a card only once the keys are used: with the pointer the mark
+    /// says nothing, and one card would look different from the others.
+    @State private var isUsingKeys = false
     @State private var showQueuedSection = false
     @State private var showBoardPicker = false
     @State private var itemToAssign: Item?
@@ -105,7 +108,7 @@ struct InboxTriageView: View {
             handleTriageKeyPress(keyPress)
         }
         .onKeyPress(.return) {
-            guard canHandleTriageShortcuts else { return .ignored }
+            guard canHandleTriageShortcuts, isUsingKeys else { return .ignored }
             openFocusedItem()
             return .handled
         }
@@ -186,19 +189,20 @@ struct InboxTriageView: View {
 
     private var embeddedInboxList: some View {
         let visibleItems = inboxItems
-        return VStack(spacing: Spacing.sm) {
+        return VStack(spacing: Spacing.md) {
             if !queuedItems.isEmpty {
                 queuedDisclosure
             }
 
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 300, maximum: 600), spacing: Spacing.md)],
+                columns: [GridItem(.adaptive(minimum: 300, maximum: 600), spacing: Spacing.md, alignment: .top)],
+                alignment: .leading,
                 spacing: Spacing.md
             ) {
                 ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, item in
                     InboxCard(
                         item: item,
-                        isSelected: index == focusedIndex,
+                        isSelected: isUsingKeys && index == focusedIndex,
                         suggestedBoards: suggestedBoards(for: item),
                         onKeep: { keepItem(item) },
                         onDrop: { dropItem(item) },
@@ -213,31 +217,36 @@ struct InboxTriageView: View {
                         insertion: .opacity.combined(with: .scale(scale: 0.95)),
                         removal: .opacity.combined(with: .move(edge: .trailing))
                     ))
+                    // A click opens it, as on every other page.
                     .onTapGesture {
                         focusedIndex = index
                         selectedItem = item
+                        openedItem?.wrappedValue = item
+                    }
+                    .accessibilityAction(named: "Open") {
+                        selectedItem = item
+                        openedItem?.wrappedValue = item
                     }
                 }
             }
-
         }
-        .padding()
+        // Starts where the rest of the page starts.
+        .padding(.bottom, Spacing.lg)
         .animation(.easeInOut(duration: 0.25), value: inboxItems.map(\.id))
     }
 
     // MARK: - Empty State
 
     private var embeddedEmptyState: some View {
-        HStack(spacing: Spacing.sm) {
-            Image(systemName: queuedItems.isEmpty ? "checkmark.circle" : "clock.badge")
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            Text("Inbox clear")
                 .font(.groveBody)
                 .foregroundStyle(Color.textTertiary)
-            Text(queuedItems.isEmpty ? "Inbox clear" : queuedSummaryText)
-                .font(.groveBody)
-                .foregroundStyle(Color.textTertiary)
+            // What was put off can still be read now or taken back.
+            if !queuedItems.isEmpty { queuedDisclosure }
         }
-        .padding(.vertical, Spacing.lg)
-        .frame(maxWidth: .infinity)
+        .padding(.bottom, Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var emptyState: some View {
@@ -249,7 +258,7 @@ struct InboxTriageView: View {
                 .font(.groveTitleLarge)
                 .fontWeight(.semibold)
             if queuedItems.isEmpty {
-                Text("Capture a link or note above.")
+                Text("Add a link or a note above.")
                     .font(.groveBody)
                     .foregroundStyle(Color.textSecondary)
                     .multilineTextAlignment(.center)
@@ -284,7 +293,15 @@ struct InboxTriageView: View {
         guard canHandleTriageShortcuts else { return .ignored }
         guard keyPress.modifiers.isEmpty else { return .ignored }
 
-        switch keyPress.characters.lowercased() {
+        let key = keyPress.characters.lowercased()
+        guard ["j", "k", "1", "2", "3"].contains(key) else { return .ignored }
+        // The first key only shows which card the keys are about.
+        guard isUsingKeys else {
+            isUsingKeys = true
+            return .handled
+        }
+
+        switch key {
         case "j":
             moveFocus(by: 1)
             return .handled
@@ -438,8 +455,7 @@ struct InboxTriageView: View {
                 .fill(Color.textPrimary)
                 .frame(width: 2)
         }
-        .padding(.horizontal, Spacing.lg)
-        .padding(.top, Spacing.sm)
+        .padding(.bottom, Spacing.md)
         .transition(.opacity)
     }
 
@@ -536,17 +552,9 @@ struct InboxTriageView: View {
             selectedItem = nil
         } else {
             focusedIndex = min(focusedIndex, items.count - 1)
-            selectedItem = items[focusedIndex]
+            // Nobody chose the next card when the pointer did this.
+            selectedItem = isUsingKeys ? items[focusedIndex] : nil
         }
-    }
-
-    private var queuedSummaryText: String {
-        let count = queuedItems.count
-        guard count > 0 else { return "" }
-        if let next = queuedItems.first?.readLaterUntil {
-            return "\(count) queued for later, next returns \(next.formatted(date: .abbreviated, time: .shortened))"
-        }
-        return "\(count) queued for later"
     }
 
     /// Collapsible "Queued for later (N)" row that expands the reading queue inline.

@@ -5,6 +5,9 @@ import SwiftData
 /// reorder, and Settings at the foot. All of them are plain rows, and only the
 /// page being shown has a fill. The top row belongs to the window buttons.
 struct SidebarView: View {
+    /// Tells the Search row apart from ⌘F.
+    static let searchSender = "sidebar"
+
     @Binding var selection: SidebarItem?
     /// The window's top row, shared with the window buttons.
     var barHeight: CGFloat = WindowChrome.defaultHeight
@@ -14,7 +17,7 @@ struct SidebarView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var allItems: [Item]
     @Query private var feedSources: [FeedSource]
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     @State private var boardToEdit: Board?
     @State private var boardToDelete: Board?
@@ -52,6 +55,7 @@ struct SidebarView: View {
             }
             .padding(.leading, leadingInset)
             .frame(height: barHeight)
+            .aboveScrolledPage()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
@@ -61,7 +65,7 @@ struct SidebarView: View {
                     .help("Add a link or note")
 
                     SidebarRow(icon: "magnifyingglass", title: "Search", shortcut: "\u{2318}F", isSelected: false) {
-                        NotificationCenter.default.post(name: .groveToggleSearch, object: nil)
+                        NotificationCenter.default.post(name: .groveToggleSearch, object: Self.searchSender)
                     }
                     .padding(.bottom, Spacing.md)
 
@@ -131,7 +135,7 @@ struct SidebarView: View {
                 if let board = boardToDelete {
                     viewModel.deleteBoard(board)
                     if case .board(let id) = selection, id == board.id {
-                        selection = nil
+                        selection = .home
                     }
                 }
                 boardToDelete = nil
@@ -158,8 +162,10 @@ struct SidebarView: View {
                 Image(systemName: "plus")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
-                    .frame(width: 16, height: 16)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
+                    // Room to hit around the plus, which stays where it was.
+                    .padding(-6)
             }
             .buttonStyle(.plain)
             .opacity(isBoardsHeaderHovered ? 1 : 0.5)

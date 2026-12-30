@@ -18,7 +18,7 @@ struct ItemReaderWebViewPanel: View {
     /// mode (Reader or Original), nil when the selection is cleared.
     var onTextSelected: ((String?) -> Void)? = nil
 
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
 
     @State private var canGoBack = false
     @State private var canGoForward = false
@@ -265,7 +265,7 @@ struct ItemReaderWebViewPanel: View {
             // The reader's page has the row's own color, so no line between.
             if chrome == nil || !showsReaderContent { Divider() }
 
-            if vm.showFindBar && !showsReaderContent {
+            if vm.showFindBar {
                 ItemReaderFindBar(vm: vm)
             }
 
@@ -391,6 +391,13 @@ struct ItemReaderWebViewPanel: View {
             scrollToTextQuery: vm.scrollToTextQuery,
             scrollToTextToken: vm.scrollToTextToken,
             highlights: pageHighlights,
+            findQuery: vm.findQuery,
+            findForwardToken: vm.findForwardToken,
+            findBackwardToken: vm.findBackwardToken,
+            onFindResult: { current, total in
+                vm.findCurrentMatch = current
+                vm.findMatchCount = total
+            },
             onTextSelected: { text in
                 vm.webSelectedText = text
                 onTextSelected?(text)
@@ -443,10 +450,12 @@ struct ItemReaderWebViewPanel: View {
             onSelectionGeometry: { geometry in
                 vm.webSelectionGeometry = geometry
             },
-            findQuery: vm.findQuery,
+            // Only the page on screen searches and counts.
+            findQuery: showsReaderContent ? "" : vm.findQuery,
             findForwardToken: vm.findForwardToken,
             findBackwardToken: vm.findBackwardToken,
             onFindResult: { current, total in
+                guard !showsReaderContent else { return }
                 vm.findCurrentMatch = current
                 vm.findMatchCount = total
             },
@@ -500,10 +509,12 @@ struct ItemReaderWebViewPanel: View {
             onSelectionGeometry: { geometry in
                 vm.webSelectionGeometry = geometry
             },
-            findQuery: vm.findQuery,
+            // Only the page on screen searches and counts.
+            findQuery: showsReaderContent ? "" : vm.findQuery,
             findForwardToken: vm.findForwardToken,
             findBackwardToken: vm.findBackwardToken,
             onFindResult: { current, total in
+                guard !showsReaderContent else { return }
                 vm.findCurrentMatch = current
                 vm.findMatchCount = total
             },
@@ -989,6 +1000,12 @@ struct ItemReaderWebViewPanel: View {
                 }
             }
 
+            // The panel's own button closes it, and its other way back is on
+            // the overview page.
+            if vm.isReflectionPanelCollapsed, !vm.sortedReflections.isEmpty {
+                Button("Show Reflections", systemImage: "sidebar.trailing") { vm.expandReflectionPanel() }
+            }
+
             if inMenu(.reflect) || inMenu(.openInBrowser) || inMenu(.fullScreen) {
                 Section {
                     if inMenu(.reflect) {
@@ -1374,6 +1391,7 @@ struct HighlightActionBar: View {
 
 struct ItemReaderFindBar: View {
     @Bindable var vm: ItemReaderViewModel
+    @FocusState private var isFieldFocused: Bool
 
     var body: some View {
         HStack(spacing: Spacing.sm) {
@@ -1387,7 +1405,12 @@ struct ItemReaderFindBar: View {
                 ))
                 .textFieldStyle(.plain)
                 .font(.groveMeta)
-                .onSubmit { vm.findForwardToken += 1 }
+                .focused($isFieldFocused)
+                .onSubmit {
+                    vm.findForwardToken += 1
+                    // Return steps on; the next Return has to land here too.
+                    isFieldFocused = true
+                }
                 #if os(macOS)
                 .onExitCommand { vm.closeFindBar() }
                 #endif
@@ -1399,49 +1422,23 @@ struct ItemReaderFindBar: View {
                 }
             }
             .padding(.horizontal, Spacing.sm)
-            .padding(.vertical, Spacing.xsm)
-            .background(Color.bgCard)
-            .clipShape(.rect(cornerRadius: Radius.control))
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.control)
-                    .stroke(Color.borderPrimary, lineWidth: 1)
-            )
 
-            Button {
-                vm.findBackwardToken += 1
-            } label: {
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.textSecondary)
-            }
-            .buttonStyle(.plain)
-            .help("Previous match")
-            .disabled(vm.findQuery.isEmpty)
+            HStack(spacing: Spacing.xs) {
+                Group {
+                    BarIcon("Previous Match", systemImage: "chevron.up") { vm.findBackwardToken += 1 }
+                    BarIcon("Next Match", systemImage: "chevron.down") { vm.findForwardToken += 1 }
+                }
+                .disabled(vm.findMatchCount == 0)
+                .opacity(vm.findMatchCount == 0 ? 0.45 : 1)
 
-            Button {
-                vm.findForwardToken += 1
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.textSecondary)
+                BarIcon("Close Find (Esc)", systemImage: "xmark") { vm.closeFindBar() }
             }
-            .buttonStyle(.plain)
-            .help("Next match")
-            .disabled(vm.findQuery.isEmpty)
-
-            Button {
-                vm.closeFindBar()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.textTertiary)
-            }
-            .buttonStyle(.plain)
-            .help("Close find bar (Esc)")
         }
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.xsm)
-        .background(Color.bgCard)
+        .background(Color.bgPrimary)
+        // Opened to type in, so the words go here and not to the page.
+        .onAppear { isFieldFocused = true }
 
         Divider()
     }

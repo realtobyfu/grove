@@ -13,7 +13,7 @@ struct PassageCaptureCard: View {
     @Binding var hasDraft: Bool
 
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \Board.sortOrder) private var boards: [Board]
+    @Query(sort: Board.inOrder) private var boards: [Board]
     @State private var words = ""
     @State private var boardID: UUID?
     /// The item already holding this page, looked up once when the card opens.
@@ -75,7 +75,8 @@ struct PassageCaptureCard: View {
             close()
         }
         #if os(macOS)
-        .onExitCommand { close() }
+        // Like a click beside the card: words are only left behind by Cancel.
+        .onExitCommand { if !hasDraft { close() } }
         #endif
     }
 

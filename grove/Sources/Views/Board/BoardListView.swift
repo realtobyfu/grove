@@ -33,6 +33,7 @@ struct BoardListView: View {
             .onMove(perform: onMove)
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
     }
 
     private var staticList: some View {
@@ -43,28 +44,30 @@ struct BoardListView: View {
                         WeekSectionHeaderView(title: section.title)
                             .padding(.horizontal, LayoutDimensions.contentPaddingH)
 
-                        VStack(spacing: 0) {
-                            ForEach(section.items) { item in
-                                staticListRow(item: item)
-                            }
-                        }
-                        .cardStyle(cornerRadius: Radius.card)
-                        .padding(.horizontal, LayoutDimensions.contentPaddingH)
+                        staticRows(section.items)
                     }
                 }
                 .animation(.easeInOut(duration: 0.2), value: items.map(\.id))
             } else {
-                VStack(spacing: 0) {
-                    ForEach(items) { item in
-                        staticListRow(item: item)
-                    }
-                }
-                .cardStyle(cornerRadius: Radius.card)
-                .animation(.easeInOut(duration: 0.2), value: items.map(\.id))
-                .padding(.horizontal, LayoutDimensions.contentPaddingH)
-                .padding(.vertical, Spacing.lg)
+                staticRows(items)
+                    .animation(.easeInOut(duration: 0.2), value: items.map(\.id))
+                    .padding(.vertical, Spacing.lg)
             }
         }
+    }
+
+    /// Lines on the page, as in the Library, with no box around them.
+    private func staticRows(_ items: [Item]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                staticListRow(item: item)
+                Divider()
+                    .padding(.leading, 40)
+                    .padding(.trailing, Spacing.md)
+            }
+        }
+        // Rows have an inset of their own; together it is the page's.
+        .padding(.horizontal, LayoutDimensions.contentPaddingH - Spacing.md)
     }
 
     private func staticListRow(item: Item) -> some View {
@@ -88,8 +91,9 @@ struct BoardListView: View {
                 Text(item.title)
                     .font(.groveBody)
                     .foregroundStyle(Color.textPrimary)
+                    .lineLimit(2)
                 if let url = item.sourceURL {
-                    Text(url)
+                    Text(domainFrom(url))
                         .font(.groveMeta)
                         .foregroundStyle(Color.textTertiary)
                         .lineLimit(1)

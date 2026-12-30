@@ -23,11 +23,20 @@ struct CoverImageView: View {
     }
 
     var body: some View {
-        if let image = platformImage {
+        if let image = platformImage, contentMode == .fit {
+            // The whole picture at its own shape, with nothing beside it.
             image
                 .resizable()
                 .interpolation(.high)
-                .aspectRatio(contentMode: contentMode)
+                .aspectRatio(contentMode: .fit)
+                .saturation((isDesaturated ?? monochromeCoverImages) ? 0.0 : 1.0)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .frame(maxWidth: .infinity, maxHeight: height, alignment: .leading)
+        } else if let image = platformImage {
+            image
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fill)
                 .saturation((isDesaturated ?? monochromeCoverImages) ? 0.0 : 1.0)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)

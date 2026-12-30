@@ -49,6 +49,7 @@ struct WindowBar: View {
             .padding(.trailing, Spacing.sm)
             .frame(height: chrome.height)
             .background(Color.bgPrimary)
+            .aboveScrolledPage()
         }
     }
 }
@@ -229,18 +230,26 @@ extension PageTitle where Accessory == EmptyView {
 }
 
 private struct BelowWindowBar: ViewModifier {
+    let isOn: Bool
     @Environment(\.windowChrome) private var chrome
 
     func body(content: Content) -> some View {
-        content.padding(.top, chrome?.height ?? 0)
+        content.padding(.top, isOn ? chrome?.height ?? 0 : 0)
     }
 }
 
 extension View {
     /// Keeps a panel that reaches the window's top edge clear of the title
     /// bar, where a drag moves the window and a double click zooms it.
-    func belowWindowBar() -> some View {
-        modifier(BelowWindowBar())
+    func belowWindowBar(_ isOn: Bool = true) -> some View {
+        modifier(BelowWindowBar(isOn: isOn))
+    }
+
+    /// For a row in the title bar with a scroll view under it. The system
+    /// stretches such a scroll view up behind the title bar, where it would
+    /// take every click meant for the row.
+    func aboveScrolledPage() -> some View {
+        zIndex(1)
     }
 }
 
@@ -255,7 +264,11 @@ struct PageLine<Accessory: View>: View {
     var isFocused: FocusState<Bool>.Binding
     let onSubmit: @MainActor () -> Void
     let onClose: @MainActor () -> Void
+    /// Told when something else takes the focus, never while the line opens.
+    let onLeave: @MainActor () -> Void
     @ViewBuilder var accessory: Accessory
+
+    @State private var hasOpened = false
 
     var body: some View {
         HStack(spacing: Spacing.md) {
@@ -276,6 +289,42 @@ struct PageLine<Accessory: View>: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.borderPrimary).frame(height: 1)
         }
+        .task {
+            await takeFocus()
+            hasOpened = true
+        }
+        .onChange(of: isFocused.wrappedValue) { _, focused in
+            if hasOpened, !focused { onLeave() }
+        }
+    }
+
+    /// The line opens to be typed in, whatever had the focus before.
+    private func takeFocus() async {
+        #if os(macOS)
+        guard let window = NSApp.windows.first(where: \.isKeyWindow) else {
+            isFocused.wrappedValue = true
+            return
+        }
+        // Another field can hold on to the focus, so it lets go first.
+        window.makeFirstResponder(nil)
+        for _ in 0..<5 {
+            isFocused.wrappedValue = true
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor {
+                // Words from a link are there to be added to, not typed over.
+                if editor.selectedRange().length > 0 {
+                    editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+                }
+                return
+            }
+            // A request that came too early is lost. Take it back to ask again.
+            isFocused.wrappedValue = false
+            try? await Task.sleep(for: .milliseconds(20))
+            guard !Task.isCancelled else { return }
+        }
+        #endif
+        isFocused.wrappedValue = true
     }
 }
 

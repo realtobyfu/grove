@@ -39,9 +39,12 @@ struct ContentViewNotificationHandlers: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .groveNewNoteWithPrompt)) { notification in
                 viewModel.openWritePanel(prompt: notification.object as? String)
             }
-            .onReceive(NotificationCenter.default.publisher(for: .groveToggleSearch)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: .groveToggleSearch)) { notification in
                 guard !viewModel.captureHasDraft else { return }
-                if viewModel.isArticleWebViewActive {
+                // ⌘F looks in the open article. The sidebar's row always
+                // means the library.
+                let isFromSidebar = notification.object as? String == SidebarView.searchSender
+                if viewModel.isArticleWebViewActive, !isFromSidebar {
                     NotificationCenter.default.post(name: .groveFindInArticle, object: nil)
                 } else {
                     withAnimation(.easeOut(duration: 0.2)) {
@@ -64,13 +67,13 @@ struct ContentViewNotificationHandlers: ViewModifier {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .groveGoToHome)) { _ in
-                viewModel.selection = .home
+                viewModel.show(.home)
             }
             .onReceive(NotificationCenter.default.publisher(for: .groveGoToBoard)) { notification in
                 // The sidebar's numbering: questions have their own page.
                 let listed = boards.filter { !$0.isQuestion }
                 if let index = notification.object as? Int, index >= 1, index <= listed.count {
-                    viewModel.selection = .board(listed[index - 1].id)
+                    viewModel.show(.board(listed[index - 1].id))
                 }
             }
         let step2 = step1
@@ -128,6 +131,9 @@ struct ContentViewNotificationHandlers: ViewModifier {
                 viewModel.enterFocusMode()
             }
             .onReceive(NotificationCenter.default.publisher(for: .groveExitFocusMode)) { _ in
+                // Writing is done, reading is not: the window comes back the
+                // way it was when the piece closes.
+                guard viewModel.openedItem == nil else { return }
                 viewModel.exitFocusMode()
             }
             .onAppear {

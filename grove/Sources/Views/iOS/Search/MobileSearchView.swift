@@ -148,6 +148,14 @@ struct MobileSearchView: View {
 
             List {
                 let sections = filteredSections(vm)
+                // A chip chosen for an earlier search can leave nothing to show.
+                if sections.isEmpty, !showsSemanticSection(vm), let filterType {
+                    Text("No \(filterType.rawValue.lowercased()) match. Choose All to see the rest.")
+                        .font(.groveBodySecondary)
+                        .foregroundStyle(Color.textMuted)
+                        .listRowBackground(Color.bgPrimary)
+                        .listRowSeparator(.hidden)
+                }
                 ForEach(sections, id: \.self) { sectionType in
                     if let sectionResults = vm.results[sectionType] {
                         Section {

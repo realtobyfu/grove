@@ -8,7 +8,7 @@ struct InspectorPanelView: View {
     var onNavigateToItem: ((Item) -> Void)? = nil
     var onClose: (() -> Void)? = nil
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \Board.sortOrder) private var allBoards: [Board]
+    @Query(sort: Board.inOrder) private var allBoards: [Board]
     @Query private var allItems: [Item]
     @State private var isAddingConnection = false
     @State private var connectionSearchText = ""
@@ -33,6 +33,19 @@ struct InspectorPanelView: View {
         .background(Color.bgInspector)
     }
 
+    /// Only typing counts as a change. Watching the title also saw the next
+    /// piece's title arrive, and marked that piece as updated today.
+    private var editedTitle: Binding<String> {
+        Binding(
+            get: { item.title },
+            set: { title in
+                guard title != item.title else { return }
+                item.title = title
+                item.updatedAt = .now
+            }
+        )
+    }
+
     // MARK: - Metadata Section
 
     private var metadataSection: some View {
@@ -47,19 +60,9 @@ struct InspectorPanelView: View {
 
                 Spacer()
 
-                // Discuss button
-                Button {
+                BarIcon("Discuss in Chat", systemImage: "bubble.left.and.bubble.right") {
                     NotificationCenter.default.postDiscussItem(DiscussItemPayload(item: item))
-                } label: {
-                    Label("Discuss", systemImage: "bubble.left.and.bubble.right")
-                        .font(.groveBadge)
-                        .foregroundStyle(Color.textSecondary)
-                        .padding(.horizontal, Spacing.sm)
-                        .padding(.vertical, 3)
-                        .cardStyle(cornerRadius: Radius.control)
                 }
-                .buttonStyle(.plain)
-                .help("Discuss this item in Chat")
 
                 if let onClose {
                     BarIcon("Close Details", systemImage: "xmark") { onClose() }
@@ -68,14 +71,12 @@ struct InspectorPanelView: View {
             .padding(.horizontal)
 
             // Editable Title
-            TextField("Title", text: $item.title)
+            TextField("Title", text: editedTitle, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.groveBodyMedium)
                 .foregroundStyle(Color.textPrimary)
+                .lineLimit(1...4)
                 .padding(.horizontal)
-                .onChange(of: item.title) {
-                    item.updatedAt = .now
-                }
 
             // Source URL
             if let sourceURL = item.sourceURL, !sourceURL.isEmpty {
@@ -88,6 +89,7 @@ struct InspectorPanelView: View {
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .help(sourceURL)
                 }
                 .padding(.horizontal)
             }
@@ -164,9 +166,14 @@ struct InspectorPanelView: View {
                 } label: {
                     Image(systemName: "plus.circle")
                         .font(.groveMeta)
+                        // A place to hit around the glyph, which stays where it was.
+                        .padding(Spacing.sm)
+                        .contentShape(Rectangle())
+                        .padding(-Spacing.sm)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.textMuted)
+                .help("Add Connection")
                 .accessibilityLabel("Add connection")
                 .accessibilityHint("Open the connection picker for this item.")
             }
@@ -180,7 +187,7 @@ struct InspectorPanelView: View {
                     .padding(.horizontal)
             } else {
                 ForEach(outgoing) { connection in
-                    connectionRow(connection)
+                    openingRow(connection, opens: connection.targetItem)
                 }
             }
 
@@ -215,22 +222,21 @@ struct InspectorPanelView: View {
                     .padding(.horizontal)
             } else {
                 ForEach(incoming) { connection in
-                    backlinkRow(connection)
+                    openingRow(connection, opens: connection.sourceItem)
                 }
             }
         }
     }
 
-    private func backlinkRow(_ connection: Connection) -> some View {
+    /// A row that opens the piece at its other end, in either direction.
+    private func openingRow(_ connection: Connection, opens target: Item?) -> some View {
         connectionRow(connection)
             .contentShape(Rectangle())
             .onTapGesture {
-                if let source = connection.sourceItem {
-                    onNavigateToItem?(source)
-                }
+                if let target { onNavigateToItem?(target) }
             }
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Opens the item that links here.")
+            .accessibilityHint("Opens this item.")
     }
 
     private var addConnectionPanel: some View {

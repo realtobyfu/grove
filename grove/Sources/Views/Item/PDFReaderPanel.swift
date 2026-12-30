@@ -24,6 +24,8 @@ struct PDFReaderPanel: View {
     var onTextSelected: ((String?) -> Void)? = nil
     /// Opens another piece from the finish sheet.
     var onOpenItem: ((Item) -> Void)? = nil
+    /// Brings back the reflections beside the page, while they are closed.
+    var onShowReflections: (() -> Void)? = nil
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
@@ -111,6 +113,9 @@ struct PDFReaderPanel: View {
                         }
                         if let chrome {
                             Button("Details", systemImage: "info.circle", action: chrome.toggleDetails)
+                        }
+                        if let onShowReflections {
+                            Button("Show Reflections", systemImage: "sidebar.trailing", action: onShowReflections)
                         }
                     }
                 }

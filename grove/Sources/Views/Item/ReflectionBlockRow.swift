@@ -42,6 +42,12 @@ struct ReflectionBlockRow: View {
 
                 Spacer()
 
+                // Before the date on the Mac: hidden at the end of the line,
+                // it left a gap at the edge.
+                #if os(macOS)
+                deleteButton
+                #endif
+
                 Text(block.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.groveMeta)
                     .foregroundStyle(Color.textMuted)
@@ -54,23 +60,16 @@ struct ReflectionBlockRow: View {
                     headerActionIcon(block.blockType.systemImage, color: Color.textSecondary)
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 #if os(macOS)
                 .frame(width: 20)
                 #endif
                 .accessibilityLabel("Change type")
                 .help("Change type")
 
-                // Delete -- hover on the Mac, always visible on touch
-                Button {
-                    onDelete(block)
-                } label: {
-                    headerActionIcon("trash", color: Color.textMuted)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Delete reflection")
-                .help("Delete")
-                .opacity(deleteOpacity)
-                .animation(.easeInOut(duration: 0.15), value: isHovered)
+                #if os(iOS)
+                deleteButton
+                #endif
             }
 
             // Highlight (linked source text)
@@ -79,12 +78,11 @@ struct ReflectionBlockRow: View {
                     quote: highlight,
                     onJump: onHighlightTap.map { tap in { tap(highlight) } }
                 )
-                .padding(.leading, Spacing.xs)
             }
 
             // Content
             if block.content.isEmpty {
-                Text("Click to add your reflection...")
+                Text("Add your own words")
                     .font(.groveGhostText)
                     .foregroundStyle(Color.textTertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,16 +117,26 @@ struct ReflectionBlockRow: View {
                 .opacity(isHovered ? 1 : 0)
                 .animation(.easeInOut(duration: 0.15), value: isHovered)
         }
-        .onHover { hovering in
-            isHovered = hovering
-            #if os(macOS)
-            if hovering {
-                NSCursor.pointingHand.push()
-            } else {
-                NSCursor.pop()
-            }
-            #endif
+        .onHover { isHovered = $0 }
+        // Not a pushed cursor: a click takes the row away under the pointer,
+        // and the hand then stayed.
+        #if os(macOS)
+        .pointerStyle(.link)
+        #endif
+    }
+
+    /// Hover on the Mac, always visible on touch.
+    private var deleteButton: some View {
+        Button {
+            onDelete(block)
+        } label: {
+            headerActionIcon("trash", color: Color.textMuted)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Delete reflection")
+        .help("Delete")
+        .opacity(deleteOpacity)
+        .animation(.easeInOut(duration: 0.15), value: isHovered)
     }
 
     private var typeOptions: some View {

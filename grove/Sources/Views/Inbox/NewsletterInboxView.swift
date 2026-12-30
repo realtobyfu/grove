@@ -65,9 +65,15 @@ struct NewsletterInboxView: View {
             .sorted { $0.latest > $1.latest }
     }
 
+    /// The chosen newsletter, or nil for all. Also nil when the chosen one was
+    /// removed or has no issues left, which would leave an empty page.
+    private func activeSourceID(in groups: [SourceGroup]) -> UUID? {
+        groups.first { $0.id == selectedSourceID }?.id
+    }
+
     private func visibleGroups(in groups: [SourceGroup]) -> [SourceGroup] {
-        guard let selectedSourceID else { return groups }
-        return groups.filter { $0.id == selectedSourceID }
+        guard let activeID = activeSourceID(in: groups) else { return groups }
+        return groups.filter { $0.id == activeID }
     }
 
     // MARK: - Body
@@ -83,7 +89,7 @@ struct NewsletterInboxView: View {
             } else {
                 VStack(spacing: 0) {
                     #if os(macOS)
-                    PageTitle(title: "Following")
+                    PageTitle(title: "Following") { pageMenu(groups: groups) }
                         .padding(.horizontal, LayoutDimensions.contentPaddingH)
                         .padding(.top, LayoutDimensions.contentPaddingTop)
                     #endif
@@ -115,14 +121,72 @@ struct NewsletterInboxView: View {
     /// Always-visible entry point for following something new — the same
     /// paste-a-URL gesture as the Home capture bar, scoped to feeds.
     private var followBar: some View {
-        FollowFeedBar(onBrowseDirectory: { showDirectory = true })
+        // On the Mac the directory is in the menu beside the title.
+        #if os(macOS)
+        let bar = FollowFeedBar()
+        #else
+        let bar = FollowFeedBar(onBrowseDirectory: { showDirectory = true })
+        #endif
+        return bar
             .padding(.horizontal, LayoutDimensions.contentPaddingH)
             .padding(.top, Spacing.md)
             .padding(.bottom, Spacing.xs)
     }
 
+    #if os(macOS)
+    private func pageMenu(groups: [SourceGroup]) -> some View {
+        PageMenu {
+            Button("Browse Directory\u{2026}") { showDirectory = true }
+            Button("Manage Subscriptions\u{2026}") { showSubscriptions = true }
+            Divider()
+            Button("Mark All as Read") { markAllRead(groups: groups) }
+                .disabled(visibleGroups(in: groups).allSatisfy { $0.unread == 0 })
+        }
+    }
+    #endif
+
     // MARK: - Empty State
 
+    #if os(macOS)
+    /// Nothing to read yet: a line to type in and two plain words to click.
+    private var emptyState: some View {
+        let followed = allSources.filter(\.isExplicitSubscription).count
+        return ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                PageTitle(title: "Following")
+                FollowFeedBar()
+
+                if followed > 0 {
+                    Text("No posts yet from the \(followed == 1 ? "site" : "\(followed) sites") you follow.")
+                        .font(.groveBody)
+                        .foregroundStyle(Color.textSecondary)
+                }
+
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    emptyStateAction("Browse directory") { showDirectory = true }
+                    if followed > 0 {
+                        emptyStateAction("Manage subscriptions") { showSubscriptions = true }
+                    }
+                }
+            }
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, LayoutDimensions.contentPaddingH)
+            .padding(.top, LayoutDimensions.contentPaddingTop)
+        }
+    }
+
+    private func emptyStateAction(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.groveBodyMedium)
+                .foregroundStyle(Color.textPrimary)
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    #else
     /// First-run surface: the follow input is the hero, with the directory
     /// as the browsing alternative for people who don't have a URL in mind.
     private var emptyState: some View {
@@ -172,11 +236,13 @@ struct NewsletterInboxView: View {
                 #endif
             }
             .frame(maxWidth: 560, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, LayoutDimensions.contentPaddingH)
-            .padding(.top, Spacing.xxxl)
+            .padding(.top, LayoutDimensions.contentPaddingTop)
         }
     }
+
+    #endif
 
     // MARK: - Source Filter
 
@@ -186,14 +252,14 @@ struct NewsletterInboxView: View {
         HStack(spacing: Spacing.md) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Spacing.xs) {
-                    FilterChip(label: "All", count: totalUnread, isActive: selectedSourceID == nil) {
+                    FilterChip(label: "All", count: totalUnread, isActive: activeSourceID(in: groups) == nil) {
                         withAnimation(.easeInOut(duration: 0.15)) { selectedSourceID = nil }
                     }
                     ForEach(groups) { group in
                         FilterChip(
                             label: group.source.title ?? group.source.domain,
                             count: group.unread,
-                            isActive: selectedSourceID == group.id
+                            isActive: activeSourceID(in: groups) == group.id
                         ) {
                             withAnimation(.easeInOut(duration: 0.15)) { selectedSourceID = group.id }
                         }
@@ -204,6 +270,7 @@ struct NewsletterInboxView: View {
 
             Spacer(minLength: 0)
 
+            #if os(iOS)
             HStack(spacing: Spacing.sm) {
                 if totalUnread > 0 {
                     Button {
@@ -229,6 +296,7 @@ struct NewsletterInboxView: View {
                 .help("Manage subscriptions")
                 .accessibilityLabel("Manage subscriptions")
             }
+            #endif
         }
         .padding(.horizontal, LayoutDimensions.contentPaddingH)
     }
@@ -238,12 +306,12 @@ struct NewsletterInboxView: View {
     private func issueList(groups: [SourceGroup]) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.xl) {
-                if selectedSourceID == nil {
+                if activeSourceID(in: groups) == nil {
                     // "All": group into a section per newsletter.
                     ForEach(groups) { group in
                         sourceSection(group)
                     }
-                } else if let group = groups.first(where: { $0.id == selectedSourceID }) {
+                } else if let group = groups.first(where: { $0.id == activeSourceID(in: groups) }) {
                     sourceSection(group, showsHeader: false)
                 }
             }
@@ -407,8 +475,8 @@ struct NewsletterInboxView: View {
 // MARK: - History Toggle
 
 /// Expand/collapse control for a source's full history. Collapsed it reads
-/// "18+ articles" at the bottom of the visible rows (where the hidden
-/// articles are); expanded it reads "collapse −" in the section header
+/// "Show all 18" at the bottom of the visible rows (where the hidden
+/// articles are); expanded it reads "Show fewer" in the section header
 /// (where you are after expanding). Ink darkens on hover so it registers
 /// as a button despite the quiet mono styling.
 private struct HistoryToggle: View {
@@ -425,11 +493,10 @@ private struct HistoryToggle: View {
         Button(action: action) {
             HStack(spacing: Spacing.xs) {
                 if isExpanded {
-                    Text("collapse")
+                    Text("Show fewer")
                 } else {
-                    Text("\(count)+")
+                    Text("Show all \(count)")
                         .monospacedDigit()
-                    Text("articles")
                 }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .medium))

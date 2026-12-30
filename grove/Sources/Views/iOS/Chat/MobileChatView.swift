@@ -17,6 +17,12 @@ struct MobileChatView: View {
         allItemsForContext.filter { conversation.seedItemIDs.contains($0.id) }
     }
 
+    /// The piece a reply can be kept with. A chat about no piece has none.
+    private var reflectionItem: Item? {
+        guard let id = conversation.seedItemIDs.first else { return nil }
+        return allItemsForContext.first { $0.id == id }
+    }
+
     private var boardProposal: BoardProposal? {
         dialecticsService.pendingBoardProposal(for: conversation)
     }
@@ -43,7 +49,7 @@ struct MobileChatView: View {
                         ForEach(conversation.visibleMessages) { message in
                             MobileChatBubble(
                                 message: message,
-                                onSaveAsReflection: message.role == .assistant ? {
+                                onSaveAsReflection: message.role == .assistant && reflectionItem != nil ? {
                                     saveAsReflection(message)
                                 } : nil,
                                 onSaveAsNote: message.role == .assistant ? {
@@ -285,12 +291,7 @@ struct MobileChatView: View {
     // MARK: - Message actions (P6.7)
 
     private func saveAsReflection(_ message: ChatMessage) {
-        // Save to the first seed item if available
-        let seedItem = conversation.seedItemIDs.first.flatMap { seedID in
-            let allItems: [Item] = modelContext.fetchAll()
-            return allItems.first { $0.id == seedID }
-        }
-        if let item = seedItem {
+        if let item = reflectionItem {
             _ = dialecticsService.saveAsReflection(
                 content: message.content,
                 itemTitle: item.title,
