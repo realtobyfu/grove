@@ -424,7 +424,9 @@ enum ReaderTemplate {
         function send() {
             var doc = document.documentElement;
             var max = doc.scrollHeight - window.innerHeight;
-            if (max <= 0 && lastSent === 2) { return; }
+            // Nothing to scroll says nothing about how far it was read, and
+            // pictures that arrive late do not take "read" back by themselves.
+            if (max <= 0 || (lastSent === 2 && window.scrollY === 0)) { return; }
             var f = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
             if (Math.abs(f - lastSent) >= 0.005) {
                 lastSent = f;
@@ -1846,8 +1848,11 @@ final class ReaderModeCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate,
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if let fraction = pendingRestoreProgress {
-            pendingRestoreProgress = nil
+        // A passage that was asked for wins: restoring the old place goes on for
+        // a while and would scroll away from it.
+        let fraction = pendingRestoreProgress
+        pendingRestoreProgress = nil
+        if pendingScrollQuery == nil, let fraction {
             webView.evaluateJavaScript(ReaderTemplate.restoreProgressJS(fraction), completionHandler: nil)
         }
         if let query = pendingScrollQuery {

@@ -1,3 +1,22 @@
+import Foundation
+
+/// A page that could not be loaded.
+struct ArticleLoadFailure: Equatable {
+    let url: URL
+    /// Whether an earlier page is still there to look at.
+    let hasPageOnScreen: Bool
+
+    /// A load that was replaced by another one, or that turned into a download,
+    /// also ends in an error. Neither is a page that failed.
+    nonisolated static func isWorthTelling(_ error: any Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSURLErrorDomain { return error.code != NSURLErrorCancelled }
+        // WebKit: 102 is an interrupted load, 204 a file a plug-in handles.
+        if error.domain == "WebKitErrorDomain" { return error.code != 102 && error.code != 204 }
+        return true
+    }
+}
+
 #if os(macOS)
 import SwiftUI
 import WebKit
@@ -28,6 +47,10 @@ struct ArticleWebView: NSViewRepresentable {
     var onNavigationChanged: ((Bool, Bool, URL?) -> Void)?
     /// Fires when a page finishes loading — used to run Readability extraction.
     var onPageFinished: ((WKWebView) -> Void)?
+    /// A page that could not be loaded, or nil once another load begins.
+    var onLoadFailed: ((ArticleLoadFailure?) -> Void)?
+    /// Bump to load the page that failed again.
+    var retryToken: Int = 0
     /// Scroll-to-text request (see ReaderTemplate.scrollToTextJS).
     var scrollToTextQuery: String = ""
     var scrollToTextToken: Int = 0
@@ -73,6 +96,7 @@ struct ArticleWebView: NSViewRepresentable {
         webView.allowsLinkPreview = false
         context.coordinator.startObserving(webView)
         context.coordinator.lastLoadedURL = url
+        context.coordinator.lastRetryToken = retryToken
         // A pending in-pane navigation (link tapped in Reader mode before
         // this web view mounted) takes precedence over the item's own page.
         if let navigateURL, navigateToken != 0 {
@@ -90,6 +114,7 @@ struct ArticleWebView: NSViewRepresentable {
         context.coordinator.onFindResult = onFindResult
         context.coordinator.onNavigationChanged = onNavigationChanged
         context.coordinator.onPageFinished = onPageFinished
+        context.coordinator.onLoadFailed = onLoadFailed
 
         // Handle scroll-to-text requests. If the page is still loading (e.g. a
         // highlight tap that just opened this panel), defer to didFinish rather
@@ -115,6 +140,12 @@ struct ArticleWebView: NSViewRepresentable {
                 webView.load(URLRequest(url: navigateURL))
                 return
             }
+        }
+
+        if retryToken != context.coordinator.lastRetryToken {
+            context.coordinator.lastRetryToken = retryToken
+            webView.load(URLRequest(url: context.coordinator.failedURL ?? url))
+            return
         }
 
         // Handle back/forward navigation tokens. When the web history is
@@ -285,6 +316,9 @@ struct ArticleWebView: NSViewRepresentable {
         var onFindResult: ((Int, Int) -> Void)?
         var onNavigationChanged: ((Bool, Bool, URL?) -> Void)?
         var onPageFinished: ((WKWebView) -> Void)?
+        var onLoadFailed: ((ArticleLoadFailure?) -> Void)?
+        var failedURL: URL?
+        var lastRetryToken = 0
         var lastFindQuery = ""
         var lastForwardToken = 0
         var lastBackwardToken = 0
@@ -367,6 +401,35 @@ struct ArticleWebView: NSViewRepresentable {
                 let escaped = ReaderTemplate.escapeForJSString(query)
                 webView.evaluateJavaScript("window.__groveScrollToText('\(escaped)');", completionHandler: nil)
             }
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            guard failedURL != nil else { return }
+            failedURL = nil
+            onLoadFailed?(nil)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: any Error
+        ) {
+            loadFailed(webView, error: error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+            loadFailed(webView, error: error)
+        }
+
+        private func loadFailed(_ webView: WKWebView, error: any Error) {
+            guard ArticleLoadFailure.isWorthTelling(error) else { return }
+            let address = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL
+            guard let failed = address ?? webView.url ?? lastLoadedURL else { return }
+            failedURL = failed
+            onLoadFailed?(ArticleLoadFailure(
+                url: failed,
+                hasPageOnScreen: webView.backForwardList.currentItem != nil
+            ))
         }
 
         // Handle messages from injected JS

@@ -41,6 +41,9 @@ struct ItemReaderWebViewPanel: View {
     /// article never fetches the live page.
     @State private var hasMountedWebView = false
     @State private var finishing: Item?
+    /// The live page's last load, if it failed. Reported on the Mac.
+    @State private var loadFailure: ArticleLoadFailure?
+    @State private var retryToken = 0
     /// Live width of the navigation strip, which drives how much of it can
     /// stay on the strip rather than folding into the `…` menu.
     @State private var stripWidth: CGFloat = 0
@@ -286,6 +289,11 @@ struct ItemReaderWebViewPanel: View {
                     readerContent(article: article)
                 }
 
+                // The saved text is fine without the page it came from.
+                if let loadFailure, !showsReaderContent || vm.isDifferentPageFromItem(loadFailure.url) {
+                    loadFailedNotice(loadFailure)
+                }
+
                 if let selection = vm.highlightableSelection {
                     // The web view fills this ZStack, so the reported viewport
                     // coordinates land in the overlay's own coordinate space.
@@ -336,6 +344,7 @@ struct ItemReaderWebViewPanel: View {
             vm.scrollToTextQuery = ""
             vm.navigatedWebURL = nil
             hasMountedWebView = false
+            loadFailure = nil
             vm.loadCachedReaderArticleIfAvailable()
             resolveCaptureState()
         }
@@ -387,7 +396,9 @@ struct ItemReaderWebViewPanel: View {
             article: article,
             typography: readerTypography,
             isDark: colorScheme == .dark,
-            initialProgress: vm.readingProgress,
+            // A followed link has its own length: where this item was left off
+            // means nothing there, and scrolling it must not move this item.
+            initialProgress: vm.navigatedWebURL == nil ? vm.readingProgress : 0,
             scrollToTextQuery: vm.scrollToTextQuery,
             scrollToTextToken: vm.scrollToTextToken,
             highlights: pageHighlights,
@@ -406,7 +417,7 @@ struct ItemReaderWebViewPanel: View {
                 vm.webSelectionGeometry = geometry
             },
             onScrollProgress: { fraction in
-                vm.updateReadingProgress(fraction)
+                if vm.navigatedWebURL == nil { vm.updateReadingProgress(fraction) }
             },
             onOpenExternalLink: { linkURL in
                 // Links stay inside the reader: navigate the live page
@@ -496,6 +507,8 @@ struct ItemReaderWebViewPanel: View {
             onPageFinished: { webView in
                 vm.handleArticlePageDidFinish(webView)
             },
+            onLoadFailed: { loadFailure = $0 },
+            retryToken: retryToken,
             scrollToTextQuery: vm.scrollToTextQuery,
             scrollToTextToken: vm.scrollToTextToken
         )
@@ -663,6 +676,38 @@ struct ItemReaderWebViewPanel: View {
         capturedItem = item
     }
 
+    /// Fills the page when there is nothing else to show, and is one line at the
+    /// bottom when a link failed and the page it was on is still there.
+    @ViewBuilder
+    private func loadFailedNotice(_ failure: ArticleLoadFailure) -> some View {
+        if showsReaderContent || failure.hasPageOnScreen {
+            HStack(spacing: Spacing.md) {
+                Text("The link could not be loaded.")
+                    .font(.groveBodySmall)
+                    .foregroundStyle(Color.textPrimary)
+                Button("Try Again") { retryToken += 1 }
+                    .buttonStyle(.grove(.secondary, size: .compact))
+                Button("Close") { loadFailure = nil }
+                    .buttonStyle(.plain)
+                    .font(.groveBodySmall)
+                    .foregroundStyle(Color.textSecondary)
+            }
+            .padding(Spacing.md)
+            .frame(maxWidth: .infinity)
+            .background(Color.bgPrimary)
+        } else {
+            VStack(spacing: Spacing.md) {
+                Text("This page could not be loaded.")
+                    .font(.groveBody)
+                    .foregroundStyle(Color.textPrimary)
+                Button("Try Again") { retryToken += 1 }
+                    .buttonStyle(.grove(.secondary))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.bgPrimary)
+        }
+    }
+
     private func createAndAssignBoard(named rawTitle: String, to item: Item) {
         let title = BoardSuggestionEngine.cleanedBoardName(rawTitle)
         guard !title.isEmpty else { return }
@@ -675,6 +720,7 @@ struct ItemReaderWebViewPanel: View {
             itemViewModel.assignToBoard(item, board: existing)
         } else {
             let board = Board(title: title)
+            board.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(board)
             BoardSuggestionMetadata.clearPendingSuggestion(on: item)
             itemViewModel.assignToBoard(item, board: board)

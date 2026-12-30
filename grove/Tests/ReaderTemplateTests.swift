@@ -437,6 +437,25 @@ struct ReaderTemplateTests {
         try harness.dispatch("load", on: "window")
         try harness.dispatch("pagehide", on: "window")
         #expect(try harness.messages(for: "readingProgress") as? [Double] == [2])
+
+        // A picture that arrives late makes the page longer. Leaving it from
+        // the top does not take "read" back; scrolling it counts again.
+        try harness.run("document.documentElement.scrollHeight = window.innerHeight + 1000;")
+        try harness.dispatch("pagehide", on: "window")
+        #expect(try harness.messages(for: "readingProgress") as? [Double] == [2])
+        try harness.run("window.scrollY = 500;")
+        try harness.dispatch("pagehide", on: "window")
+        #expect(try harness.messages(for: "readingProgress") as? [Double] == [2, 0.5])
+    }
+
+    @Test func aPageThatCannotScrollNeverReportsZero() throws {
+        let harness = try ReaderJSHarness()
+        try harness.installMessageHandler("readingProgress")
+        try harness.run("document.documentElement.scrollHeight = window.innerHeight;")
+        try harness.run(ReaderTemplate.progressReporterJS)
+
+        try harness.dispatch("pagehide", on: "window")
+        #expect(try harness.messages(for: "readingProgress").isEmpty)
     }
 
     // MARK: - Load gating (ReaderModeSupport)
