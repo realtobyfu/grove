@@ -286,8 +286,10 @@ struct ContentViewNotificationHandlers: ViewModifier {
         let service = DialecticsService()
         withAnimation(RightRailMetrics.widthChange) { viewModel.showChatPanel = true }
         Task { @MainActor in
-            let conversation = await service.startDiscussion(item: item, context: modelContext)
-            viewModel.selectedConversation = conversation
+            // Shown at once; the opening words follow.
+            await service.startDiscussion(item: item, context: modelContext) { conversation in
+                viewModel.selectedConversation = conversation
+            }
         }
     }
 
