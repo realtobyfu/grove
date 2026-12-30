@@ -110,7 +110,7 @@ struct MobileBoardDetailView: View {
 #endif
     }
 
-    var body: some View {
+    private var page: some View {
         Group {
             if viewMode == .passages {
                 BoardPassagesView(board: board, onOpenItem: openOrPush)
@@ -136,6 +136,11 @@ struct MobileBoardDetailView: View {
         .navigationDestination(item: $pushedItem) { item in
             MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
         }
+    }
+
+    /// Apart from `page`, so the type checker meets two shorter chains.
+    var body: some View {
+        page
         .toolbar {
             toolbarCluster
             ToolbarItem(placement: .secondaryAction) {

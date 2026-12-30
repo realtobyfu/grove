@@ -174,7 +174,8 @@ struct ChatBoardProposalTests {
         let context = try makeInMemoryModelContext()
         let (service, conversation) = await propose(boardName: "Research", itemTitles: "", context: context)
 
-        service.isGenerating = true
+        #expect(ChatTurns.shared.begin(conversation.id))
+        defer { ChatTurns.shared.finish(conversation.id) }
 
         #expect(service.pendingBoardProposal(for: conversation) == nil)
     }

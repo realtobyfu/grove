@@ -78,7 +78,7 @@ final class DialecticalChatViewModel {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         // Return also gets here while a reply is on its way. The words stay in
         // the field until they can be sent.
-        guard !text.isEmpty, !dialecticsService.isGenerating else { return }
+        guard !text.isEmpty, !dialecticsService.isGenerating(in: conversation) else { return }
         inputText = ""
 
         Task {

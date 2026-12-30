@@ -380,7 +380,7 @@ struct DialecticalChatPanel: View {
                     set: { vm.inputText = $0 }
                 ),
                 conversation: conversation,
-                isGenerating: vm.dialecticsService.isGenerating,
+                isGenerating: vm.dialecticsService.isGenerating(in: conversation),
                 seeds: vm.seedItems(for: conversation),
                 onSend: { vm.sendMessage(to: conversation) },
                 onNavigateToItem: onNavigateToItem

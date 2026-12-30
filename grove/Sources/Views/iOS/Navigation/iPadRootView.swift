@@ -123,7 +123,7 @@ struct iPadRootView: View {
         )
     }
 
-    var body: some View {
+    private var columns: some View {
         NavigationSplitView(columnVisibility: $splitViewVisibility) {
             sidebar
         } detail: {
@@ -142,6 +142,11 @@ struct iPadRootView: View {
             .environment(readerCoordinator)
         }
         .navigationSplitViewStyle(.balanced)
+    }
+
+    /// Apart from `columns`, so the type checker meets two shorter chains.
+    var body: some View {
+        columns
         .background { navigationShortcuts }
         // The iOS roots own the reader bindings, so they — not the macOS-only
         // ContentViewHandlers — must drop a deleted item before the next
@@ -502,8 +507,9 @@ struct iPadRootView: View {
                 IPadItemReaderHostView(item: item) { linkedItem in
                     openItemInPreferredContext(linkedItem)
                 }
-                .id(item.id)
+                // Inside the identity, so that a swapped route is remembered too.
                 .remembersOpenPiece(itemID, in: sidebarSelection?.tab ?? .home)
+                .id(item.id)
             } else {
                 GroveEmptyState(
                     title: "This item is gone.",
