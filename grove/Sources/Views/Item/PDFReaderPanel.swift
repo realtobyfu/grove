@@ -39,12 +39,12 @@ struct PDFReaderPanel: View {
     @State private var state: LoadState = .loading
     @State private var currentPageIndex = 0
     @State private var pageCount = 0
-    /// Mirrors ItemReaderViewModel.updateReadingProgress: the model is only
-    /// dirtied past a meaningful delta, so paging through a long document
-    /// doesn't fan out an observation invalidation per page. Seeded from the
-    /// stored value in `load()`, so the first write has to genuinely differ
-    /// from what is already persisted.
-    @State private var lastSavedProgress: Double = -1
+    /// The item whose document is on screen. The view can appear again with
+    /// it still open, for example after a pushed screen.
+    @State private var loadedItemID: UUID?
+    /// Writes the place once the reader has stayed on a page for a moment, so
+    /// paging through a long document does not write once per page.
+    @State private var savePlace: Task<Void, Never>?
     @State private var finishing: Item?
     @State private var isFinding = false
     @State private var findRequest = PDFFind.Request()
@@ -67,11 +67,6 @@ struct PDFReaderPanel: View {
         resolvedSourceURL(from: item.sourceURL)
     }
 
-    /// Persisted 0–1 progress, in the same format the web reader writes.
-    private var storedProgress: Double {
-        item.readingProgress
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             if chrome != nil { windowRow } else { navBar }
@@ -83,7 +78,9 @@ struct PDFReaderPanel: View {
         .background(Color.bgPrimary)
         .background { findShortcut }
         .task(id: item.id) {
+            guard loadedItemID != item.id else { return }
             closeFind()
+            pageCount = 0
             await load()
         }
         .finishReadingSheet(item: $finishing, onOpenItem: onOpenItem)
@@ -323,7 +320,7 @@ struct PDFReaderPanel: View {
         case .loaded(let document):
             PDFDocumentView(
                 document: document,
-                initialProgress: storedProgress,
+                initialPage: ReadingDesk.page(toOpen: item, of: document.pageCount),
                 highlights: highlights,
                 trimsMargins: trimsMargins,
                 find: findRequest,
@@ -363,11 +360,9 @@ struct PDFReaderPanel: View {
     /// fallback for an item captured before that ran, or whose cache was
     /// cleared.
     private func load() async {
-        lastSavedProgress = storedProgress
-
         if let cached = PDFMetadataService.cachedFileURL(itemID: item.id),
            let document = PDFDocument(url: cached) {
-            state = .loaded(document)
+            show(document)
             return
         }
 
@@ -377,7 +372,10 @@ struct PDFReaderPanel: View {
         }
 
         state = .loading
-        guard let extracted = await PDFMetadataService.downloadAndExtract(url: url, itemID: item.id),
+        let extracted = await PDFMetadataService.downloadAndExtract(url: url, itemID: item.id)
+        // Another piece may have been opened while this one was fetched.
+        guard !Task.isCancelled else { return }
+        guard let extracted,
               let document = PDFDocument(url: extracted.cachedFileURL) else {
             state = .failed
             return
@@ -387,7 +385,20 @@ struct PDFReaderPanel: View {
             item.isPDFCached = true
             try? modelContext.save()
         }
+        show(document)
+    }
+
+    private func show(_ document: PDFDocument) {
         state = .loaded(document)
+        pageCount = document.pageCount
+        currentPageIndex = ReadingDesk.page(toOpen: item, of: pageCount)
+        loadedItemID = item.id
+        // One page is never turned, so opening it is what starts it, as with
+        // an article that fits on one screen.
+        guard pageCount == 1, item.finishedAt == nil else { return }
+        item.readingProgress = ReadingDesk.progressToStore(2, for: item)
+        item.lastReadAt = .now
+        try? modelContext.save()
     }
 
     // MARK: - Reading Progress
@@ -395,13 +406,17 @@ struct PDFReaderPanel: View {
     /// Page position as the same 0–1 fraction the web reader stores, so a
     /// document and an article report their progress in one currency.
     private func recordProgress(pageIndex: Int, pageCount: Int) {
-        guard pageCount > 0 else { return }
-        let fraction = min(max(Double(pageIndex) / Double(max(pageCount - 1, 1)), 0), 1)
-        guard abs(fraction - lastSavedProgress) >= 0.05 || fraction >= 0.995 else { return }
-        lastSavedProgress = fraction
-        item.readingProgress = fraction
-        item.lastReadAt = .now
-        try? modelContext.save()
+        guard pageCount > 1 else { return }
+        let fraction = min(max(Double(pageIndex) / Double(pageCount - 1), 0), 1)
+        savePlace?.cancel()
+        // Runs also when the reader is closed within the second.
+        savePlace = MainActorTaskScheduler.schedule(after: .seconds(1)) { [item, modelContext] in
+            guard !item.isDeleted, item.modelContext != nil,
+                  abs(fraction - item.readingProgress) >= 0.0005 else { return }
+            item.readingProgress = fraction
+            item.lastReadAt = .now
+            try? modelContext.save()
+        }
     }
 
     // MARK: - Actions
@@ -423,8 +438,8 @@ struct PDFReaderPanel: View {
 /// no drop shadows anywhere else either.
 private struct PDFDocumentView {
     let document: PDFDocument
-    /// 0–1 fraction to open at, restored to the nearest page.
-    let initialProgress: Double
+    /// The page to open at, from 0.
+    let initialPage: Int
     /// Saved quotes to mark. Marks are drawn on the document in memory; the
     /// file itself is never written.
     let highlights: [String]
@@ -456,7 +471,7 @@ private struct PDFDocumentView {
         coordinator.onFound = onFound
         coordinator.attach(view)
         coordinator.setTrimmed(trimsMargins, in: view)
-        coordinator.restore(progress: initialProgress, in: view)
+        coordinator.restore(page: initialPage, in: view)
         coordinator.show(highlights: highlights, in: view)
         return view
     }
@@ -469,7 +484,7 @@ private struct PDFDocumentView {
         if view.document !== document {
             coordinator.documentChanged()
             view.document = document
-            coordinator.restore(progress: initialProgress, in: view)
+            coordinator.restore(page: initialPage, in: view)
         }
         // After this update, not during it: both make PDFKit report a page or
         // selection change, which writes view state.
@@ -749,15 +764,14 @@ private struct PDFDocumentView {
         /// Opens at the saved place, then repeats the jump once after the
         /// first layout pass: PDFKit re-lays out its scroll view when the
         /// document is first displayed and otherwise snaps back to page one.
-        func restore(progress: Double, in view: PDFView) {
+        func restore(page: Int, in view: PDFView) {
             guard !didRestore,
                   let document = view.document,
                   document.pageCount > 0 else { return }
             didRestore = true
 
             let lastIndex = document.pageCount - 1
-            let target = Int((progress * Double(max(lastIndex, 1))).rounded())
-            let clamped = min(max(target, 0), lastIndex)
+            let clamped = min(max(page, 0), lastIndex)
 
             if clamped > 0 {
                 pendingRestoreIndex = clamped

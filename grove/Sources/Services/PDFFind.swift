@@ -17,6 +17,9 @@ enum PDFFind {
         /// what PDFKit selects by.
         fileprivate var starts: [Int] = []
         fileprivate var ends: [Int] = []
+        /// Units that follow a hyphen left out at the end of a line. The word
+        /// may be spelled with it ("well-known") or without ("attention").
+        fileprivate var joins: Set<Int> = []
 
         init(_ text: String) {
             let scalars = Array(text.unicodeScalars)
@@ -34,6 +37,7 @@ enum PDFFind {
                         offset += scalars[index].utf16.count
                         index += 1
                     }
+                    joins.insert(units.count)
                     continue
                 }
                 if scalar.properties.isWhitespace {
@@ -55,12 +59,11 @@ enum PDFFind {
 
     static func ranges(of query: String, in page: Page) -> [NSRange] {
         let needle = Page(query.trimmingCharacters(in: .whitespacesAndNewlines)).units
-        guard let first = needle.first, needle.count <= page.units.count else { return [] }
+        guard !needle.isEmpty else { return [] }
         var found: [NSRange] = []
         var start = 0
-        while start <= page.units.count - needle.count {
-            let end = start + needle.count
-            if page.units[start] == first, page.units[start..<end].elementsEqual(needle) {
+        while start < page.units.count {
+            if let end = end(of: needle, at: start, in: page) {
                 let location = page.starts[start]
                 found.append(NSRange(location: location, length: page.ends[end - 1] - location))
                 start = end
@@ -69,6 +72,19 @@ enum PDFFind {
             }
         }
         return found
+    }
+
+    /// Where a match that starts at `start` ends, or nil when there is none.
+    private static func end(of needle: [UInt16], at start: Int, in page: Page) -> Int? {
+        var index = start
+        for unit in needle {
+            if index < page.units.count, page.units[index] == unit {
+                index += 1
+            } else if unit != 0x2D || index == start || !page.joins.contains(index) {
+                return nil
+            }
+        }
+        return index
     }
 
     /// The match to show after `step` moves, going round at both ends.
@@ -99,6 +115,7 @@ enum PDFFind {
             return [(0x41...0x5A).contains(value) ? value + 0x20 : value]
         }
         switch scalar.value {
+        case 0x2010, 0x2011: return [0x2D]
         case 0x2018, 0x2019: return [0x27]
         case 0x201C, 0x201D: return [0x22]
         default: break

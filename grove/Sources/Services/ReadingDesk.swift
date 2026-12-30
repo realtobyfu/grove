@@ -62,6 +62,13 @@ enum ReadingDesk {
         return isPartWay(item) ? item.readingProgress : startedProgress
     }
 
+    /// Where to open a document, from 0. One that was finished opens at its
+    /// first page again, as an article does.
+    static func page(toOpen item: Item, of count: Int) -> Int {
+        guard count > 1, item.finishedAt == nil || item.readingProgress < 0.99 else { return 0 }
+        return min(max(Int((item.readingProgress * Double(count - 1)).rounded()), 0), count - 1)
+    }
+
     private static func isPartWay(_ item: Item) -> Bool {
         item.readingProgress >= startedProgress && item.readingProgress < 0.97
     }

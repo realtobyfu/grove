@@ -17,6 +17,9 @@ struct PDFFindTests {
         #expect(found("the page", in: "read the\npage") == ["the\npage"])
         #expect(found("attention", in: "pay atten-\ntion here") == ["atten-\ntion"])
         #expect(found("well-known", in: "a well-known case") == ["well-known"])
+        #expect(found("well-known", in: "a well-\nknown case") == ["well-\nknown"])
+        #expect(found("well-known", in: "a well\u{2010}known case") == ["well\u{2010}known"])
+        #expect(found("re-form", in: "to reform").isEmpty)
     }
 
     @Test func keepsWordsApart() {

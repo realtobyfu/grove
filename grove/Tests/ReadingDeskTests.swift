@@ -72,6 +72,18 @@ struct ReadingDeskTests {
         #expect(ReadingDesk.progressToStore(2, for: openedBefore) == 0.03)
     }
 
+    @Test func aDocumentOpensAtThePageWhereReadingStopped() throws {
+        let context = try makeContext()
+        let paper = makeItem("Paper", in: context)
+        for page in [0, 1, 7, 298, 299] {
+            paper.readingProgress = Double(page) / 299
+            #expect(ReadingDesk.page(toOpen: paper, of: 300) == page)
+        }
+        ReadingDesk.finish(paper, sentence: "", in: context)
+        #expect(ReadingDesk.page(toOpen: paper, of: 300) == 0)
+        #expect(ReadingDesk.page(toOpen: paper, of: 1) == 0)
+    }
+
     @Test func aPieceTakenOffTheDeskIsNotOfferedAgain() throws {
         let context = try makeContext()
         let item = makeItem("A", progress: 0.4, in: context)
