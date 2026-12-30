@@ -104,7 +104,9 @@ struct MobileLibraryView: View {
         // On every state of the page: Questions can open a piece from an empty one.
         .navigationDestination(for: MobileItemRoute.self) { route in
             MobileItemRouteDestinationView(route: route)
+                .remembersOpenPiece(route.id, in: .library)
         }
+        .remembersPushedPiece(nearbyItem?.id, in: .library)
         .navigationTitle("Library")
         .searchable(text: $searchText, prompt: "Search items")
         .toolbar {

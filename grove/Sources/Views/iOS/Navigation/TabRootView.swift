@@ -18,10 +18,18 @@ struct TabRootView: View {
     private struct LibraryBoardRoute: Hashable { let id: UUID }
     private struct QuestionsRoute: Hashable {}
     @State private var selectedTab: Tab = .home
+    @Environment(MobileNavigationState.self) private var navigation: MobileNavigationState?
+    @State private var hasRestored = false
+    @State private var homePath = NavigationPath()
+    @State private var followingPath = NavigationPath()
+    @State private var showsQuestions = false
     @State private var libraryPath = NavigationPath()
     @State private var libraryBoardID: UUID?
     @State private var libraryFilterBoardID: UUID?
     @State private var captureLink: CaptureLink?
+    /// A link that came while another was being saved. It waits its turn, so
+    /// nothing typed is lost.
+    @State private var nextCaptureLink: CaptureLink?
     @State private var showSearchSheet = false
     @State private var searchInitialQuery: String?
     @State private var deepLinkedConversationID: UUID?
@@ -44,12 +52,24 @@ struct TabRootView: View {
         case home, library, newsletters, chat
     }
 
-    var body: some View {
+    /// The page on screen, in the iPad sidebar's terms.
+    private var section: iPadRootView.SidebarSelection {
+        switch selectedTab {
+        case .home: return .home
+        case .newsletters: return .newsletters
+        case .chat: return .chat
+        case .library:
+            if let libraryBoardID { return .board(libraryBoardID) }
+            return showsQuestions ? .questions : .library
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $selectedTab) {
             // MARK: - Main tabs
 
             SwiftUI.Tab("Today", systemImage: "sun.max", value: Tab.home) {
-                NavigationStack {
+                NavigationStack(path: $homePath) {
                     MobileHomeView()
                         .mobileSettingsToolbar()
                 }
@@ -60,17 +80,15 @@ struct TabRootView: View {
                     MobileLibraryView(
                         selectedBoard: $libraryFilterBoardID,
                         onOpenBoard: { boardID in
-                            libraryBoardID = boardID
-                            libraryPath.append(LibraryBoardRoute(id: boardID))
+                            openBoard(boardID)
                         },
-                        onOpenQuestions: { libraryPath.append(QuestionsRoute()) }
+                        onOpenQuestions: { openQuestions() }
                     )
                     .mobileSettingsToolbar()
                         .navigationDestination(for: QuestionsRoute.self) { _ in
                             QuestionsView(
                                 onOpenQuestion: { board in
-                                    libraryBoardID = board.id
-                                    libraryPath.append(LibraryBoardRoute(id: board.id))
+                                    openBoard(board.id)
                                 },
                                 onOpenItem: { libraryPath.append(MobileItemRoute(id: $0.id)) }
                             )
@@ -94,13 +112,17 @@ struct TabRootView: View {
             }
 
             SwiftUI.Tab("Following", systemImage: "newspaper", value: Tab.newsletters) {
-                NavigationStack {
+                NavigationStack(path: $followingPath) {
                     // The view lives outside Views/iOS; the paper is laid
                     // down where it is mounted.
                     NewsletterInboxView()
                         .scrollContentBackground(.hidden)
                         .background(Color.bgPrimary)
                         .mobileSettingsToolbar()
+                        .navigationDestination(for: MobileItemRoute.self) { route in
+                            MobileItemRouteDestinationView(route: route)
+                                .remembersOpenPiece(route.id, in: .newsletters)
+                        }
                 }
             }
 
@@ -112,6 +134,10 @@ struct TabRootView: View {
             }
 
         }
+    }
+
+    var body: some View {
+        tabs
         // No ⌘-number shortcuts here: ⌘1–9 mean boards (macOS, regular-width
         // iPad), and this compact layout keeps boards inside Library.
         // Board suggestion banner — slides in from top after auto-tagging
@@ -187,8 +213,21 @@ struct TabRootView: View {
                 scheduleAutoDismiss()
             }
         }
-        .onChange(of: libraryPath.count) { _, count in
-            if count == 0 { libraryBoardID = nil }
+        .onChange(of: libraryPath.count) { old, count in
+            if count == 0 {
+                libraryBoardID = nil
+                showsQuestions = false
+            }
+            if count < old { navigation?.openPieces[.library] = nil }
+        }
+        .onChange(of: homePath.count) { old, count in
+            if count < old { navigation?.openPieces[.home] = nil }
+        }
+        .onChange(of: followingPath.count) { old, count in
+            if count < old { navigation?.openPieces[.newsletters] = nil }
+        }
+        .onChange(of: section) { _, section in
+            navigation?.section = section
         }
         .onChange(of: deepLinkRouter.selectedTab) { _, newTab in
             if let newTab {
@@ -196,12 +235,16 @@ struct TabRootView: View {
             }
         }
         .onAppear {
+            restorePlace()
             consumeDeepLinkIntentIfNeeded()
         }
         .onChange(of: deepLinkRouter.routeVersion) { _, _ in
             consumeDeepLinkIntentIfNeeded()
         }
-        .sheet(item: $captureLink) { link in
+        .sheet(item: $captureLink, onDismiss: {
+            captureLink = nextCaptureLink
+            nextCaptureLink = nil
+        }) { link in
             CaptureSheetView(link: link)
         }
         .sheet(isPresented: $showSearchSheet) {
@@ -315,7 +358,49 @@ struct TabRootView: View {
         }
     }
 
+    // MARK: - Place
+
+    /// Opens what the iPad's wide layout had open before the window got narrow.
+    private func restorePlace() {
+        guard !hasRestored else { return }
+        hasRestored = true
+        guard let navigation else { return }
+
+        let section = navigation.section
+        let piece = navigation.takeOpenPiece().map { MobileItemRoute(id: $0) }
+        selectedTab = section.tab
+
+        switch section {
+        case .home:
+            if let piece { homePath.append(piece) }
+        case .newsletters:
+            if let piece { followingPath.append(piece) }
+        case .library, .questions, .board:
+            if section == .questions { openQuestions() }
+            if case .board(let boardID) = section { openBoard(boardID) }
+            if let piece { libraryPath.append(piece) }
+        case .chat:
+            deepLinkedConversationID = navigation.openChatID
+        }
+    }
+
+    private func openQuestions() {
+        showsQuestions = true
+        libraryPath.append(QuestionsRoute())
+    }
+
+    private func openBoard(_ boardID: UUID) {
+        libraryBoardID = boardID
+        libraryPath.append(LibraryBoardRoute(id: boardID))
+    }
+
     // MARK: - Deep Links
+
+    /// A sheet left open would hide the page the link opens.
+    private func closeOpenedSheets() {
+        deepLinkedItemRoute = nil
+        showSearchSheet = false
+    }
 
     private func consumeDeepLinkIntentIfNeeded() {
         guard let intent = deepLinkRouter.consumeRouteIntent() else { return }
@@ -323,28 +408,32 @@ struct TabRootView: View {
         switch intent {
         case .item(let itemID):
             selectedTab = .home
+            showSearchSheet = false
             deepLinkedItemRoute = MobileItemRoute(id: itemID)
 
         case .board(let boardID):
             selectedTab = .library
+            closeOpenedSheets()
             libraryPath = NavigationPath()
-            if boards.contains(where: { $0.id == boardID }) {
-                libraryBoardID = boardID
-                libraryPath.append(LibraryBoardRoute(id: boardID))
-            } else {
-                libraryBoardID = nil
-            }
+            // An unknown board gets the page that says it is gone.
+            openBoard(boardID)
 
         case .chat(let conversationID):
             selectedTab = .chat
+            closeOpenedSheets()
             deepLinkedConversationID = conversationID
 
         case .capture(let link):
-            selectedTab = .home
-            captureLink = link
+            if captureLink == nil {
+                selectedTab = .home
+                captureLink = link
+            } else {
+                nextCaptureLink = link
+            }
 
         case .search(let query):
             selectedTab = .library
+            deepLinkedItemRoute = nil
             searchInitialQuery = query
             showSearchSheet = true
         }

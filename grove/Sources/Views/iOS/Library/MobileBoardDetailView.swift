@@ -130,7 +130,9 @@ struct MobileBoardDetailView: View {
         .navigationTitle(board.title)
         .navigationDestination(for: MobileItemRoute.self) { route in
             MobileItemRouteDestinationView(route: route)
+                .remembersOpenPiece(route.id, in: .library)
         }
+        .remembersPushedPiece(pushedItem?.id, in: .library)
         .navigationDestination(item: $pushedItem) { item in
             MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
         }

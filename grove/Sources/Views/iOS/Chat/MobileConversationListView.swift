@@ -9,7 +9,10 @@ struct MobileConversationListView: View {
 
     @State private var dialecticsService = DialecticsService()
     @State private var searchText = ""
+    /// The open chat, however it was opened.
     @State private var routedConversation: Conversation?
+    @State private var showsMissingChat = false
+    @Environment(MobileNavigationState.self) private var navigation: MobileNavigationState?
 
     /// A conversation to open once. Cleared when it has been, or every way back
     /// to this list would open it again.
@@ -61,8 +64,13 @@ struct MobileConversationListView: View {
         .onChange(of: initialConversationID) { _, _ in
             openInitialConversationIfNeeded()
         }
-        .onChange(of: conversations.count) { _, _ in
-            openInitialConversationIfNeeded()
+        .onChange(of: routedConversation?.id) { _, id in
+            navigation?.openChatID = id
+        }
+        .alert("This chat is gone.", isPresented: $showsMissingChat) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("It may have been deleted on another device.")
         }
         .navigationDestination(item: $routedConversation) { conversation in
             MobileChatView(conversation: conversation)
@@ -92,9 +100,12 @@ struct MobileConversationListView: View {
             }
 
             ForEach(filteredConversations) { conversation in
-                NavigationLink(value: conversation) {
+                Button {
+                    routedConversation = conversation
+                } label: {
                     conversationRow(conversation)
                 }
+                .buttonStyle(.plain)
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
                         deleteConversation(conversation)
@@ -109,9 +120,6 @@ struct MobileConversationListView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Color.bgPrimary)
-        .navigationDestination(for: Conversation.self) { conversation in
-            MobileChatView(conversation: conversation)
-        }
     }
 
     private var noSearchResultsRow: some View {
@@ -128,19 +136,28 @@ struct MobileConversationListView: View {
     }
 
     private func conversationRow(_ conversation: Conversation) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text(conversation.displayTitle)
-                .font(.groveListTitle)
-                .foregroundStyle(Color.textPrimary)
-                .lineLimit(1)
+        HStack(spacing: Spacing.sm) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text(conversation.displayTitle)
+                    .font(.groveListTitle)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
 
-            Text(rowMeta(for: conversation))
+                Text(rowMeta(for: conversation))
+                    .font(.groveMeta)
+                    .foregroundStyle(Color.textMuted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Spacing.sm)
+            Image(systemName: "chevron.right")
                 .font(.groveMeta)
+                .fontWeight(.medium)
                 .foregroundStyle(Color.textMuted)
-                .lineLimit(1)
+                .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, minHeight: LayoutDimensions.minTouchTarget, alignment: .leading)
         .padding(.vertical, Spacing.xs)
+        .contentShape(Rectangle())
     }
 
     /// "2h · 6 messages · Gardens": when, how long, and where, in one mono line.
@@ -219,9 +236,15 @@ struct MobileConversationListView: View {
     }
 
     private func openInitialConversationIfNeeded() {
-        guard let initialConversationID else { return }
-        guard let conversation = conversations.first(where: { $0.id == initialConversationID }) else { return }
-        self.initialConversationID = nil
-        routedConversation = conversation
+        guard let id = initialConversationID else { return }
+        initialConversationID = nil
+        // Asked for directly: a chat started a moment ago may not be in the
+        // list's query yet.
+        let matches: [Conversation] = modelContext.fetchAll(predicate: #Predicate<Conversation> { $0.id == id })
+        if let conversation = matches.first {
+            routedConversation = conversation
+        } else {
+            showsMissingChat = true
+        }
     }
 }

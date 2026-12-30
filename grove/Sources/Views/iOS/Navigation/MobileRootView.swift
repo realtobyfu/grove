@@ -1,6 +1,71 @@
 import SwiftUI
 import SwiftData
 
+/// Where the person is, kept above the two roots: an iPad window that changes
+/// width swaps one root for the other, and each starts empty. The root on
+/// screen writes this down, and the next one opens the same place.
+@MainActor
+@Observable
+final class MobileNavigationState {
+    var section: iPadRootView.SidebarSelection = .home
+    /// The piece open in each tab. The iPad has one at a time.
+    var openPieces: [TabRootView.Tab: UUID] = [:]
+    var openChatID: UUID?
+
+    /// The piece to open again. The other tabs start at their first page in a
+    /// new root, so what they had open is forgotten.
+    func takeOpenPiece() -> UUID? {
+        let tab = section.tab
+        openPieces = openPieces.filter { $0.key == tab }
+        return openPieces[tab]
+    }
+}
+
+extension iPadRootView.SidebarSelection {
+    /// The tab that holds this page in compact width.
+    var tab: TabRootView.Tab {
+        switch self {
+        case .home: .home
+        case .questions, .library, .board: .library
+        case .newsletters: .newsletters
+        case .chat: .chat
+        }
+    }
+}
+
+private struct OpenPieceMemory: ViewModifier {
+    let id: UUID
+    let tab: TabRootView.Tab
+    @Environment(MobileNavigationState.self) private var navigation: MobileNavigationState?
+
+    func body(content: Content) -> some View {
+        content.onAppear { navigation?.openPieces[tab] = id }
+    }
+}
+
+private struct PushedPieceMemory: ViewModifier {
+    let id: UUID?
+    let tab: TabRootView.Tab
+    @Environment(MobileNavigationState.self) private var navigation: MobileNavigationState?
+
+    func body(content: Content) -> some View {
+        content.onChange(of: id) { _, id in navigation?.openPieces[tab] = id }
+    }
+}
+
+extension View {
+    /// On the page of a piece opened through a stack's path. The root forgets
+    /// it when the path gets shorter.
+    func remembersOpenPiece(_ id: UUID, in tab: TabRootView.Tab) -> some View {
+        modifier(OpenPieceMemory(id: id, tab: tab))
+    }
+
+    /// On a page that pushes a piece through a binding.
+    func remembersPushedPiece(_ id: UUID?, in tab: TabRootView.Tab) -> some View {
+        modifier(PushedPieceMemory(id: id, tab: tab))
+    }
+}
+
 /// Top-level iOS entry point.
 /// iPad (regular width): 3-column NavigationSplitView via iPadRootView.
 /// iPhone, and iPad in compact width: Tab-based navigation via TabRootView.
@@ -20,6 +85,7 @@ struct MobileRootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Environment(OnboardingService.self) private var onboarding
+    @State private var navigation = MobileNavigationState()
     @State private var showOnboarding = false
     @State private var readLaterScheduler: ReadLaterRestoreScheduler?
 
@@ -42,6 +108,7 @@ struct MobileRootView: View {
                 TabRootView()
             }
         }
+        .environment(navigation)
         #if os(iOS)
         .fullScreenCover(isPresented: $showOnboarding) {
             MobileOnboardingView()

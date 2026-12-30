@@ -63,10 +63,15 @@ struct iPadRootView: View {
         }
     }
 
+    @Environment(MobileNavigationState.self) private var navigation: MobileNavigationState?
+    @State private var hasRestored = false
     @State private var sidebarSelection: SidebarSelection? = .home
     @State private var splitViewVisibility: NavigationSplitViewVisibility = .doubleColumn
     /// Shows the capture sheet. An empty link is a plain capture.
     @State private var captureLink: CaptureLink?
+    /// A link that came while another was being saved. It waits its turn, so
+    /// nothing typed is lost.
+    @State private var nextCaptureLink: CaptureLink?
     @State private var showSearchSheet = false
     @State private var searchInitialQuery: String?
     /// A search result waiting for the search sheet to close before it opens.
@@ -87,6 +92,7 @@ struct iPadRootView: View {
     @State private var showBoardPicker = false
     @State private var showNewBoardSheet = false
     @State private var boardToEdit: Board?
+    @State private var boardToDelete: Board?
     @State private var boardToExport: Board?
     @State private var suggestionDismissTask: Task<Void, Never>?
 
@@ -164,9 +170,16 @@ struct iPadRootView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showBoardSuggestion)
         .onAppear {
+            restorePlace()
             consumeDeepLinkIntentIfNeeded()
         }
+        .onChange(of: detailPath.count) { _, count in
+            if count == 0 { navigation?.openPieces = [:] }
+        }
         .onChange(of: sidebarSelection?.sceneStorageValue) { _, _ in
+            navigation?.section = sidebarSelection ?? .home
+            navigation?.openPieces = [:]
+            navigation?.openChatID = nil
             detailPath = NavigationPath()
             readerCoordinator.selectedItem = nil
             readerCoordinator.openedItem = nil
@@ -254,7 +267,11 @@ struct iPadRootView: View {
                 }
             )
         }
-        .sheet(item: $captureLink) { link in
+        .modifier(BoardDeletion(board: $boardToDelete, onDelete: deleteBoard))
+        .sheet(item: $captureLink, onDismiss: {
+            captureLink = nextCaptureLink
+            nextCaptureLink = nil
+        }) { link in
             CaptureSheetView(link: link)
         }
         .sheet(isPresented: $showSearchSheet, onDismiss: openPendingSearchResult) {
@@ -340,6 +357,10 @@ struct iPadRootView: View {
                             }
                             BoardExportMenuItems(board: board) { boardToExport = board }
                                 .labelStyle(.titleOnly)
+                            Divider()
+                            Button("Delete Board...", role: .destructive) {
+                                boardToDelete = board
+                            }
                         }
                 }
             } header: {
@@ -454,7 +475,8 @@ struct iPadRootView: View {
                         openItemInPreferredContext(item)
                     },
                     selectedItem: selectedItemBinding,
-                    openedItem: openedItemBinding
+                    openedItem: openedItemBinding,
+                    onDelete: { boardToDelete = board }
                 )
             } else {
                 GroveEmptyState(
@@ -481,6 +503,7 @@ struct iPadRootView: View {
                     openItemInPreferredContext(linkedItem)
                 }
                 .id(item.id)
+                .remembersOpenPiece(itemID, in: sidebarSelection?.tab ?? .home)
             } else {
                 GroveEmptyState(
                     title: "This item is gone.",
@@ -493,6 +516,37 @@ struct iPadRootView: View {
         }
     }
 
+    // MARK: - Place
+
+    /// Opens what the narrow layout had open before the window got wide.
+    private func restorePlace() {
+        guard !hasRestored else { return }
+        hasRestored = true
+        guard let navigation else { return }
+
+        let section = navigation.section
+        if section == .chat { deepLinkedConversationID = navigation.openChatID }
+        // A note opens in a sheet here, so only its page is kept.
+        let piece = navigation.takeOpenPiece().flatMap { fetchItem(id: $0) }
+        let route = piece.flatMap { $0.type == .note ? nil : DetailRoute.item($0.id) }
+
+        if sidebarSelection == section {
+            if let route { detailPath.append(route) }
+        } else {
+            // Choosing a page clears the path, and then opens this.
+            pendingDetailRoute = route
+            sidebarSelection = section
+        }
+    }
+
+    /// Leaves the board's page first, so that it is not drawn once it is gone.
+    private func deleteBoard(_ board: Board) {
+        if currentBoardID == board.id {
+            show(board.isQuestion ? .questions : .home)
+        }
+        boardViewModel.deleteBoard(board)
+    }
+
     // MARK: - Deep Links
 
     private func consumeDeepLinkIntentIfNeeded() {
@@ -500,18 +554,26 @@ struct iPadRootView: View {
 
         switch intent {
         case .item(let itemID):
-            guard let item = fetchItem(id: itemID) else { return }
+            showSearchSheet = false
+            guard let item = fetchItem(id: itemID) else {
+                // Its page says that the item is gone.
+                detailPath = NavigationPath()
+                detailPath.append(DetailRoute.item(itemID))
+                return
+            }
             openItemInPreferredContext(item)
 
         case .board(let boardID):
+            showSearchSheet = false
             show(.board(boardID))
 
         case .chat(let conversationID):
-            sidebarSelection = .chat
+            showSearchSheet = false
+            show(.chat)
             deepLinkedConversationID = conversationID
 
         case .capture(let link):
-            captureLink = link
+            if captureLink == nil { captureLink = link } else { nextCaptureLink = link }
 
         case .search(let query):
             sidebarSelection = .library
@@ -724,6 +786,28 @@ struct iPadRootView: View {
             after: .seconds(AppConstants.Capture.boardSuggestionAutoDismissSeconds)
         ) {
             dismissBoardSuggestion()
+        }
+    }
+}
+
+/// The Mac sidebar's question before a board is deleted.
+private struct BoardDeletion: ViewModifier {
+    @Binding var board: Board?
+    let onDelete: @MainActor (Board) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Delete Board",
+            isPresented: Binding(
+                get: { board != nil },
+                set: { if !$0 { board = nil } }
+            ),
+            presenting: board
+        ) { board in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { onDelete(board) }
+        } message: { board in
+            Text("Are you sure you want to delete \"\(board.title)\"? Items in this board will not be deleted.")
         }
     }
 }

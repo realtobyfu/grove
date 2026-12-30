@@ -8,6 +8,9 @@ struct MobileSearchView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
+    /// Only to notice that one was deleted from its own page.
+    @Query private var boards: [Board]
+
     @State private var searchVM: SearchViewModel?
     @State private var searchText = ""
     @State private var filterType: SearchResultType?
@@ -78,6 +81,7 @@ struct MobileSearchView: View {
             .onChange(of: navigateToBoard?.id) { _, id in
                 if id == nil { searchAgain() }
             }
+            .onChange(of: boards.count) { searchAgain() }
         }
         .onAppear {
             if searchVM == nil {
@@ -97,6 +101,7 @@ struct MobileSearchView: View {
     /// The view model keeps the library it read at the first search, so a new
     /// one is what reads it again.
     private func searchAgain() {
+        guard searchVM != nil else { return }
         let fresh = SearchViewModel(modelContext: modelContext)
         fresh.scopeBoard = searchVM?.scopeBoard
         fresh.query = searchText

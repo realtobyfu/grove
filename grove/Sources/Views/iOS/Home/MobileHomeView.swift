@@ -62,7 +62,9 @@ struct MobileHomeView: View {
         .navigationTitle("Today")
         .navigationDestination(for: MobileItemRoute.self) { route in
             MobileItemRouteDestinationView(route: route)
+                .remembersOpenPiece(route.id, in: .home)
         }
+        .remembersPushedPiece(deskItem?.id, in: .home)
         .navigationDestination(item: $deskItem) { item in
             MobileItemRouteDestinationView(route: MobileItemRoute(id: item.id))
         }
