@@ -13,6 +13,8 @@ struct MobileChatView: View {
     @State private var inputText = ""
     @State private var scrollProxy: ScrollViewProxy?
 
+    private static let errorScrollID = "chat-error"
+
     private var seedItems: [Item] {
         allItemsForContext.filter { conversation.seedItemIDs.contains($0.id) }
     }
@@ -67,6 +69,9 @@ struct MobileChatView: View {
                         // Streaming indicator
                         if dialecticsService.isGenerating {
                             streamingIndicator
+                        } else if let error = dialecticsService.lastError {
+                            ChatErrorBubble(message: error)
+                                .id(Self.errorScrollID)
                         }
 
                         if let boardProposal, proposalAnchorID == nil {
@@ -85,6 +90,10 @@ struct MobileChatView: View {
                 }
                 .onChange(of: boardProposal?.id) { _, _ in
                     scrollToBottom(proxy: proxy)
+                }
+                .onChange(of: dialecticsService.isGenerating) { _, isGenerating in
+                    guard !isGenerating, dialecticsService.lastError != nil else { return }
+                    proxy.scrollTo(Self.errorScrollID, anchor: .bottom)
                 }
             }
 

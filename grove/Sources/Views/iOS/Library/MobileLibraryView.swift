@@ -54,7 +54,15 @@ struct MobileLibraryView: View {
                 ($0.status == .active || $0.status == .inbox) && !$0.isFeedSuggestion
             }
         }
-        return board.items.sorted { $0.updatedAt > $1.updatedAt }
+        return board.items
+            .filter { $0.status != .archived }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// Nothing the user saved. Unkept issues from feeds do not count: the list
+    /// leaves them out, and would be a blank page.
+    private var isLibraryEmpty: Bool {
+        !allItems.contains { $0.status != .dismissed && !$0.isFeedSuggestion }
     }
 
     /// Final displayed items after text search
@@ -69,7 +77,7 @@ struct MobileLibraryView: View {
     var body: some View {
         Group {
             // With a board there are chips to show, so a new one is not hidden.
-            if allItems.isEmpty && boards.isEmpty {
+            if isLibraryEmpty && boards.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     // A question can come before anything is saved for it.
                     if let onOpenQuestions {
@@ -152,12 +160,11 @@ struct MobileLibraryView: View {
                 if let onOpenBoard {
                     boardHeaderRow(board, onOpen: onOpenBoard)
                 }
-                if board.items.isEmpty {
-                    emptyBoardState
-                }
             }
 
-            if displayedItems.isEmpty, selectedBoardModel?.items.isEmpty != true {
+            if selectedBoardModel != nil, boardFilteredItems.isEmpty {
+                emptyBoardState
+            } else if displayedItems.isEmpty {
                 noItemsState
             }
 
@@ -244,7 +251,9 @@ struct MobileLibraryView: View {
     /// Table-of-contents entry for the filtered board: serif title, item count
     /// set like a page number, and a chevron into the board's own page.
     private func boardHeaderRow(_ board: Board, onOpen: @escaping (UUID) -> Void) -> some View {
-        Button {
+        // The row stands over the board's own list, so it counts what is in it.
+        let count = boardFilteredItems.count
+        return Button {
             onOpen(board.id)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
@@ -256,7 +265,7 @@ struct MobileLibraryView: View {
 
                 Spacer(minLength: Spacing.sm)
 
-                Text("\(board.items.count)")
+                Text("\(count)")
                     .font(.groveMeta)
                     .foregroundStyle(Color.textTertiary)
                     .monospacedDigit()
@@ -278,7 +287,7 @@ struct MobileLibraryView: View {
             trailing: LayoutDimensions.contentPaddingH
         ))
         .listRowBackground(Color.bgPrimary)
-        .accessibilityLabel("\(board.title), \(board.items.count) items")
+        .accessibilityLabel("\(board.title), \(count) \(count == 1 ? "item" : "items")")
         .accessibilityHint("Opens the board")
     }
 

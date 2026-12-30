@@ -68,6 +68,9 @@ struct MobileItemReaderView: View {
     @State private var currentWebURL: URL?
     @State private var goBackToken = 0
     @State private var goForwardToken = 0
+    /// The live page could not be loaded, for want of a connection say.
+    @State private var pageLoadFailed = false
+    @State private var retryToken = 0
     /// Library item for the page currently being browsed, once it has been
     /// captured (explicitly or by writing). Reflections follow it.
     @State private var capturedPageItem: Item?
@@ -399,6 +402,10 @@ struct MobileItemReaderView: View {
                                 .onAppear { hasMountedLiveView = true }
                         }
 
+                        if pageLoadFailed && !showsReaderContent {
+                            pageLoadFailure
+                        }
+
                         if showsReaderContent, let readerArticle {
                             readerWebView(article: readerArticle)
                                 .transition(.opacity)
@@ -465,6 +472,21 @@ struct MobileItemReaderView: View {
 
     // MARK: - Web panes
 
+    private var pageLoadFailure: some View {
+        GroveEmptyState(
+            title: "This page did not load.",
+            detail: "Check your connection, or try again later.",
+            actionTitle: "Try Again",
+            action: {
+                pageLoadFailed = false
+                retryToken += 1
+            }
+        )
+        .padding(.horizontal, LayoutDimensions.contentPaddingH)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.bgPrimary)
+    }
+
     private var showsBrowseBar: Bool {
         !showsReaderContent && (isBrowsingLinkedPage || canGoBack)
     }
@@ -511,7 +533,9 @@ struct MobileItemReaderView: View {
             },
             onPageFinished: { webView in
                 handleLivePageDidFinish(webView)
-            }
+            },
+            onLoadFailedChange: { pageLoadFailed = $0 },
+            retryToken: retryToken
         )
     }
 
@@ -1196,7 +1220,7 @@ struct MobileItemReaderView: View {
         MobileReflectionSheet(
             item: readingItem,
             requestedEditBlock: $pendingEditBlock,
-            onHighlightTap: articleURL != nil ? { jumpToHighlight($0) } : nil
+            onHighlightTap: articleURL != nil && !item.isPDFDocument ? { jumpToHighlight($0) } : nil
         )
         .frame(minWidth: isRegular ? 400 : nil)
         #if os(iOS)

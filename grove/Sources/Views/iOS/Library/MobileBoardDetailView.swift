@@ -19,7 +19,11 @@ struct MobileBoardDetailView: View {
     var onOpenItem: ((Item) -> Void)? = nil
     var selectedItem: Binding<Item?>? = nil
     var openedItem: Binding<Item?>? = nil
+    /// Asks the screen to delete the board. The iPad does it from its sidebar,
+    /// where this page is not one to go back from. Nil deletes it here.
+    var onDelete: (() -> Void)? = nil
 
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -33,6 +37,10 @@ struct MobileBoardDetailView: View {
     @State private var showCapture = false
     @State private var finishing: Item?
     @State private var boardToExport: Board?
+    @State private var isEditing = false
+    @State private var isConfirmingDelete = false
+    /// The board goes once its page has closed, not while it is still drawn.
+    @State private var deletesOnClose = false
     /// A piece opened from a passage or the finish sheet, pushed onto this stack
     /// in compact width.
     @State private var pushedItem: Item?
@@ -149,6 +157,39 @@ struct MobileBoardDetailView: View {
                 }
                 .disabled(sortedFilteredItems.isEmpty)
             }
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Edit Board\u{2026}", systemImage: "pencil") {
+                    isEditing = true
+                }
+            }
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Delete Board\u{2026}", systemImage: "trash", role: .destructive) {
+                    if let onDelete { onDelete() } else { isConfirmingDelete = true }
+                }
+            }
+        }
+        .sheet(isPresented: $isEditing) {
+            BoardEditorSheet(
+                board: board,
+                onSave: { title, icon, color in
+                    BoardViewModel(modelContext: modelContext)
+                        .updateBoard(board, title: title, icon: icon, color: color)
+                }
+            )
+        }
+        .alert("Delete Board", isPresented: $isConfirmingDelete) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                deletesOnClose = true
+                dismiss()
+            }
+        } message: {
+            Text("Are you sure you want to delete \"\(board.title)\"? Items in this board will not be deleted.")
+        }
+        .onDisappear {
+            guard deletesOnClose else { return }
+            deletesOnClose = false
+            BoardViewModel(modelContext: modelContext).deleteBoard(board)
         }
         .sheet(isPresented: $showCapture) {
             CaptureSheetView(initialBoardID: board.id)
@@ -398,26 +439,26 @@ struct MobileBoardDetailView: View {
     // MARK: - Reorder
 
     private func moveGridItem(fromID: UUID, toID: UUID) {
-        var order = board.manualOrder()
-        let allIDs = board.items.map(\.id)
-        let known = Set(order)
-        order.insert(contentsOf: allIDs.filter { !known.contains($0) }, at: 0)
+        var order = sortedFilteredItems.map(\.id)
         guard let fromIndex = order.firstIndex(of: fromID),
               let toIndex = order.firstIndex(of: toID),
               fromIndex != toIndex else { return }
         order.move(fromOffsets: IndexSet(integer: fromIndex),
                    toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex)
-        board.setManualOrder(order)
-        try? modelContext.save()
+        saveOrder(order)
     }
 
     private func moveListItems(from source: IndexSet, to destination: Int) {
-        var order = board.manualOrder()
-        let allIDs = board.items.map(\.id)
-        let known = Set(order)
-        order.insert(contentsOf: allIDs.filter { !known.contains($0) }, at: 0)
+        var order = sortedFilteredItems.map(\.id)
         order.move(fromOffsets: source, toOffset: destination)
-        board.setManualOrder(order)
+        saveOrder(order)
+    }
+
+    /// A move is among the pieces on screen. The board's others, archived ones
+    /// say, keep their own order after them.
+    private func saveOrder(_ shown: [UUID]) {
+        let onScreen = Set(shown)
+        board.setManualOrder(shown + board.manualOrder().filter { !onScreen.contains($0) })
         try? modelContext.save()
     }
 

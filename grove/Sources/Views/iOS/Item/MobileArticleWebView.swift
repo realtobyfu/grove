@@ -31,6 +31,10 @@ struct MobileArticleWebView: UIViewRepresentable {
     /// Fires when a main-frame navigation finishes, with the web view that
     /// finished — Reader mode runs its Readability extraction from here.
     var onPageFinished: ((WKWebView) -> Void)? = nil
+    /// True when a page could not be loaded, false when a new load starts.
+    var onLoadFailedChange: ((Bool) -> Void)? = nil
+    /// Bump to load the page that failed once more.
+    var retryToken: Int = 0
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -79,6 +83,8 @@ struct MobileArticleWebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = UIColor(named: "bgPrimary") ?? UIColor(Color.bgPrimary)
 
+        context.coordinator.onLoadFailedChange = onLoadFailedChange
+        context.coordinator.lastRetryToken = retryToken
         context.coordinator.startObserving(webView)
         context.coordinator.lastLoadedURL = url
         webView.load(URLRequest(url: url))
@@ -91,6 +97,13 @@ struct MobileArticleWebView: UIViewRepresentable {
         coordinator.onSelectionGeometry = onSelectionGeometry
         coordinator.onNavigationChanged = onNavigationChanged
         coordinator.onPageFinished = onPageFinished
+        coordinator.onLoadFailedChange = onLoadFailedChange
+
+        if retryToken != coordinator.lastRetryToken {
+            coordinator.lastRetryToken = retryToken
+            webView.load(URLRequest(url: coordinator.failedURL ?? url))
+            return
+        }
 
         // Handle scroll-to-text requests. Defer to didFinish while the page is
         // still loading (e.g. a highlight tap that just opened the panel) so the
@@ -199,6 +212,9 @@ struct MobileArticleWebView: UIViewRepresentable {
         var onSelectionGeometry: ((WebSelectionGeometry?) -> Void)?
         var onNavigationChanged: ((Bool, Bool, URL?) -> Void)?
         var onPageFinished: ((WKWebView) -> Void)?
+        var onLoadFailedChange: ((Bool) -> Void)?
+        var lastRetryToken = 0
+        var failedURL: URL?
         var lastFindQuery = ""
         var lastForwardToken = 0
         var lastBackwardToken = 0
@@ -274,6 +290,26 @@ struct MobileArticleWebView: UIViewRepresentable {
                 webView.evaluateJavaScript("document.body.style.zoom = '\(pct)%';", completionHandler: nil)
             }
             onPageFinished?(webView)
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            onLoadFailedChange?(false)
+        }
+
+        /// Only a load that never showed anything. One that breaks off halfway
+        /// leaves what arrived on screen.
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: any Error
+        ) {
+            let failure = error as NSError
+            // Not failures: another load took over, or the page became a
+            // download or a player ("frame load interrupted", 102, and 204).
+            if failure.domain == NSURLErrorDomain, failure.code == NSURLErrorCancelled { return }
+            if failure.domain == "WebKitErrorDomain", [102, 204].contains(failure.code) { return }
+            failedURL = failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+            onLoadFailedChange?(true)
         }
 
         // Receive text selection from JavaScript

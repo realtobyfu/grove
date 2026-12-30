@@ -71,6 +71,13 @@ struct MobileSearchView: View {
             .navigationDestination(item: $navigateToBoard) { board in
                 MobileBoardDetailView(board: board)
             }
+            // Back from a result: it may have been changed or deleted there.
+            .onChange(of: navigateToItemRoute) { _, route in
+                if route == nil { searchAgain() }
+            }
+            .onChange(of: navigateToBoard?.id) { _, id in
+                if id == nil { searchAgain() }
+            }
         }
         .onAppear {
             if searchVM == nil {
@@ -85,6 +92,16 @@ struct MobileSearchView: View {
                 searchVM?.updateQuery(initialQuery)
             }
         }
+    }
+
+    /// The view model keeps the library it read at the first search, so a new
+    /// one is what reads it again.
+    private func searchAgain() {
+        let fresh = SearchViewModel(modelContext: modelContext)
+        fresh.scopeBoard = searchVM?.scopeBoard
+        fresh.query = searchText
+        fresh.flushPendingSearch()
+        searchVM = fresh
     }
 
     // MARK: - Empty prompt
@@ -102,10 +119,14 @@ struct MobileSearchView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(Color.textMuted)
+                            .frame(minWidth: LayoutDimensions.minTouchTarget,
+                                   minHeight: LayoutDimensions.minTouchTarget)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Search the whole library")
                 }
-                .padding(.horizontal, Spacing.md)
-                .padding(.vertical, Spacing.sm)
+                .padding(.leading, Spacing.md)
                 .background(Color.bgCard, in: RoundedRectangle(cornerRadius: Radius.control))
             }
 

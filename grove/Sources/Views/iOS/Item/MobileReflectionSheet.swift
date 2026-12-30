@@ -424,9 +424,10 @@ struct MobileReflectionSheet: View {
             item: item,
             blockType: newBlockType,
             content: trimmed,
-            position: item.reflections.count
+            position: (item.reflections.map(\.position).max() ?? -1) + 1
         )
         modelContext.insert(block)
+        ReadingCapture.promoteAfterWriting(item, in: modelContext)
         try? modelContext.save()
         WikiLinkSync.sync(item: item, content: trimmed, modelContext: modelContext)
 

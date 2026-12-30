@@ -1,8 +1,8 @@
 import SwiftUI
 import SwiftData
 
-/// Context menu for item cards on iOS — the desk and finish actions, Add to
-/// Board, Archive, and Delete with confirmation.
+/// Context menu for item cards on iOS — the desk and finish actions, Boards,
+/// Archive or Unarchive, and Delete with confirmation.
 struct MobileItemContextMenu: ViewModifier {
     let item: Item
     /// Asks the screen to present the finish sheet: finishing moves the row.
@@ -17,29 +17,28 @@ struct MobileItemContextMenu: ViewModifier {
             .contextMenu {
                 DeskMenuItems(item: item, onFinish: onFinish)
 
-                // Add to Board sub-menu
+                // A tap adds the piece to a board, or takes it off again.
                 Menu {
                     ForEach(boards) { board in
-                        Button {
-                            let viewModel = ItemViewModel(modelContext: modelContext)
-                            viewModel.assignToBoard(item, board: board)
-                        } label: {
-                            Label(board.title, systemImage: board.icon ?? "folder")
-                        }
+                        boardToggle(board)
                     }
                 } label: {
-                    Label("Add to Board", systemImage: "folder.badge.plus")
+                    Label("Boards", systemImage: "folder")
                 }
 
                 Divider()
 
                 // Archive
+                let isArchived = item.status == .archived
                 Button {
-                    item.status = .archived
+                    item.status = isArchived ? .active : .archived
                     item.updatedAt = .now
                     try? modelContext.save()
                 } label: {
-                    Label("Archive", systemImage: "archivebox")
+                    Label(
+                        isArchived ? "Unarchive" : "Archive",
+                        systemImage: isArchived ? "tray.and.arrow.up" : "archivebox"
+                    )
                 }
 
                 Divider()
@@ -84,6 +83,21 @@ struct MobileItemContextMenu: ViewModifier {
             } message: {
                 Text("This will permanently delete \"\(item.title)\".")
             }
+    }
+
+    private func boardToggle(_ board: Board) -> some View {
+        let isOn = item.boards.contains { $0.id == board.id }
+        return Button {
+            let viewModel = ItemViewModel(modelContext: modelContext)
+            if isOn {
+                viewModel.removeFromBoard(item, board: board)
+            } else {
+                viewModel.assignToBoard(item, board: board)
+            }
+        } label: {
+            Label(board.title, systemImage: isOn ? "checkmark" : (board.icon ?? "folder"))
+        }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

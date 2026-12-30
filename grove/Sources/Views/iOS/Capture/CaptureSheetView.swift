@@ -20,10 +20,16 @@ struct CaptureSheetView: View {
     @State private var existingTitle: String?
     @State private var selectedBoardID: UUID?
     @State private var isSaving = false
+    /// The link was saved before, so there was nothing to add.
+    @State private var isAlreadySaved = false
 
     private var canSave: Bool {
         guard !isSaving else { return false }
         return passage != nil || !urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var hasTyped: Bool {
+        !words.isEmpty || urlText != (link?.prefill ?? "")
     }
 
     private var passage: (text: String, page: URL)? { link?.passage }
@@ -123,7 +129,7 @@ struct CaptureSheetView: View {
                 }
             }
             // A swipe must not throw away what was written.
-            .interactiveDismissDisabled(!words.isEmpty)
+            .interactiveDismissDisabled(hasTyped)
         }
     }
 
@@ -166,7 +172,14 @@ struct CaptureSheetView: View {
         } header: {
             Text("Link or Text")
                 .sectionHeaderStyle()
+        } footer: {
+            if isAlreadySaved {
+                Text("Already in your library. Choose a board to add it there.")
+                    .font(.groveMeta)
+                    .foregroundStyle(Color.textSecondary)
+            }
         }
+        .onChange(of: urlText) { isAlreadySaved = false }
         .listRowBackground(Color.bgCard)
     }
 
@@ -226,7 +239,13 @@ struct CaptureSheetView: View {
             )
         } else {
             let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-            _ = CaptureService(modelContext: modelContext).captureItem(input: trimmed, board: board)
+            let saved = CaptureService(modelContext: modelContext)
+                .captureItemDetailed(input: trimmed, board: board)
+            if saved.isDuplicate, board == nil {
+                isSaving = false
+                isAlreadySaved = true
+                return
+            }
         }
 
         dismiss()
