@@ -67,11 +67,22 @@ struct LLMServiceConfig: Sendable {
         BuildFlags.isBYOEnabled
     }
 
-    /// Factory that creates the currently selected provider.
+    /// The device answers first and the cloud only when it cannot, whichever
+    /// provider is picked.
+    static var usesCloudFallback: Bool {
+        smartRoutingEnabled && isAppleIntelligenceSupported
+    }
+
+    /// A provider that follows Settings at every call.
     static func makeProvider() -> LLMProvider {
+        SettingsLLMProvider(isEnabled: { isEnabled }, current: { currentProvider() })
+    }
+
+    /// Creates the provider that is selected now.
+    private static func currentProvider() -> LLMProvider {
         enforceBuildPolicy()
 
-        if smartRoutingEnabled && isAppleIntelligenceSupported {
+        if usesCloudFallback {
             if #available(macOS 26, iOS 26, *) {
                 return FallbackLLMProvider(
                     primary: AppleIntelligenceProvider(),
@@ -185,6 +196,7 @@ struct LLMServiceConfig: Sendable {
     /// Whether the service is configured and ready to use.
     static var isConfigured: Bool {
         guard isEnabled else { return false }
+        if usesCloudFallback { return true }
         switch effectiveProviderType {
         case .appleIntelligence:
             return true

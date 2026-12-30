@@ -34,10 +34,11 @@ struct AISettingsView: View {
     var body: some View {
         Form {
             Section("AI Features") {
-                Toggle("Enable AI features", isOn: $isEnabled)
-                    .onChange(of: isEnabled) { _, newValue in
-                        LLMServiceConfig.isEnabled = newValue
-                    }
+                // Stored before the page is drawn again: the status row reads it.
+                Toggle("Enable AI features", isOn: Binding(
+                    get: { isEnabled },
+                    set: { LLMServiceConfig.isEnabled = $0; isEnabled = $0 }
+                ))
 
                 statusRow
 
@@ -119,19 +120,18 @@ struct AISettingsView: View {
                 }
             }
 
-            Section("Routing") {
-                Toggle("Smart cloud fallback", isOn: $smartRoutingEnabled)
-                    .onChange(of: smartRoutingEnabled) { _, newValue in
-                        guard newValue else {
-                            LLMServiceConfig.smartRoutingEnabled = false
-                            return
-                        }
-                        LLMServiceConfig.smartRoutingEnabled = true
-                    }
+            // Without on-device AI there is nothing to fall back from.
+            if LLMServiceConfig.isAppleIntelligenceSupported {
+                Section("Routing") {
+                    Toggle("Smart cloud fallback", isOn: Binding(
+                        get: { smartRoutingEnabled },
+                        set: { LLMServiceConfig.smartRoutingEnabled = $0; smartRoutingEnabled = $0 }
+                    ))
 
-                Text("Uses on-device AI first, then cloud if needed.")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(Color.textSecondary)
+                    Text("Uses on-device AI first, then cloud if needed.")
+                        .font(.groveBodySmall)
+                        .foregroundStyle(Color.textSecondary)
+                }
             }
 
             if showUsageSection {
@@ -222,6 +222,9 @@ struct AISettingsView: View {
     private var statusText: String {
         if !isEnabled {
             return "AI features are off."
+        }
+        if LLMServiceConfig.usesCloudFallback {
+            return "Ready with Apple Intelligence, then Cloud."
         }
         if LLMServiceConfig.isConfigured {
             return "Ready with \(effectiveProviderType.displayName)."

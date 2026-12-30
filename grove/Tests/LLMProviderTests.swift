@@ -29,6 +29,12 @@ private actor StubLLMProvider: LLMProvider {
     }
 }
 
+/// Changed only between calls that were waited for.
+private final class ProviderChoice: @unchecked Sendable {
+    var provider: any LLMProvider
+    init(_ provider: any LLMProvider) { self.provider = provider }
+}
+
 struct LLMProviderTests {
     private static let success = LLMCompletionResult(
         content: "fallback response",
@@ -63,6 +69,34 @@ struct LLMProviderTests {
         #expect(await primary.chatCalls == 1)
         #expect(await secondary.chatCalls == 0)
         #expect(await provider.lastError == .cancelled)
+    }
+
+    @Test func nothingIsAskedWhileAIIsOff() async {
+        let stub = StubLLMProvider(result: Self.success)
+        let provider = SettingsLLMProvider(isEnabled: { false }, current: { stub })
+
+        #expect(await provider.complete(system: "s", user: "u") == nil)
+        #expect(await provider.complete(system: "s", user: "u", service: "test") == nil)
+        #expect(await provider.completeChat(messages: [], service: "test") == nil)
+        #expect(await provider.completeChat(messages: [], tools: [], service: "test") == nil)
+        #expect(await stub.completionCalls == 0)
+        #expect(await stub.chatCalls == 0)
+        #expect(await provider.lastError == .turnedOff)
+    }
+
+    /// An open chat keeps its provider, so the choice is read at every call.
+    @Test func aChangedChoiceReachesAnOpenChat() async {
+        let device = StubLLMProvider(result: nil, error: .unavailable)
+        let cloud = StubLLMProvider(result: Self.success)
+        let choice = ProviderChoice(device)
+        let provider = SettingsLLMProvider(isEnabled: { true }, current: { choice.provider })
+
+        #expect(await provider.completeChat(messages: [], service: "test") == nil)
+        #expect(await provider.lastError == .unavailable)
+        choice.provider = cloud
+        #expect(await provider.completeChat(messages: [], service: "test")?.content == "fallback response")
+        #expect(await provider.lastError == nil)
+        #expect(await device.chatCalls == 1)
     }
 
     @available(macOS 26, iOS 26, *)

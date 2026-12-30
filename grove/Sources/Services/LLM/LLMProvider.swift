@@ -88,6 +88,7 @@ protocol LLMProvider: Sendable {
 
 /// Categorizes LLM failure modes with user-facing messages.
 enum LLMError: Error, Equatable, Sendable {
+    case turnedOff
     case apiKeyMissing
     case budgetExceeded
     case invalidURL
@@ -101,6 +102,8 @@ enum LLMError: Error, Equatable, Sendable {
 
     var userMessage: String {
         switch self {
+        case .turnedOff:
+            return "AI features are off. You can turn them on in Settings."
         case .apiKeyMissing:
             return "Cloud AI is unavailable."
         case .budgetExceeded:

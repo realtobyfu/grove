@@ -33,14 +33,15 @@ struct MobileAISettingsView: View {
     var body: some View {
         List {
             Section("AI Features") {
-                Toggle("Enable AI features", isOn: $isEnabled)
-                    .onChange(of: isEnabled) { _, newValue in
-                        LLMServiceConfig.isEnabled = newValue
-                    }
+                // Stored before the page is drawn again: the status row reads it.
+                Toggle("Enable AI features", isOn: Binding(
+                    get: { isEnabled },
+                    set: { LLMServiceConfig.isEnabled = $0; isEnabled = $0 }
+                ))
 
                 statusRow
 
-                Text("Turns off Chat, tags, one-line summaries, and board suggestions.")
+                Text("Chat, tags, one-line summaries, and board suggestions.")
                     .font(.groveBodySmall)
                     .foregroundStyle(Color.textSecondary)
             }
@@ -123,21 +124,20 @@ struct MobileAISettingsView: View {
             }
             .listRowBackground(Color.bgCard)
 
-            Section("Routing") {
-                Toggle("Smart cloud fallback", isOn: $smartRoutingEnabled)
-                    .onChange(of: smartRoutingEnabled) { _, newValue in
-                        guard newValue else {
-                            LLMServiceConfig.smartRoutingEnabled = false
-                            return
-                        }
-                        LLMServiceConfig.smartRoutingEnabled = true
-                    }
+            // Without on-device AI there is nothing to fall back from.
+            if LLMServiceConfig.isAppleIntelligenceSupported {
+                Section("Routing") {
+                    Toggle("Smart cloud fallback", isOn: Binding(
+                        get: { smartRoutingEnabled },
+                        set: { LLMServiceConfig.smartRoutingEnabled = $0; smartRoutingEnabled = $0 }
+                    ))
 
-                Text("Prefer on-device intelligence first, then use cloud as fallback when needed.")
-                    .font(.groveBodySmall)
-                    .foregroundStyle(Color.textSecondary)
+                    Text("Uses on-device AI first, then cloud if needed.")
+                        .font(.groveBodySmall)
+                        .foregroundStyle(Color.textSecondary)
+                }
+                .listRowBackground(Color.bgCard)
             }
-            .listRowBackground(Color.bgCard)
 
             if showUsageSection {
                 Section("Usage") {
@@ -233,6 +233,9 @@ struct MobileAISettingsView: View {
     private var statusText: String {
         if !isEnabled {
             return "AI features are off."
+        }
+        if LLMServiceConfig.usesCloudFallback {
+            return "Ready with Apple Intelligence, then Cloud."
         }
         if LLMServiceConfig.isConfigured {
             return "Ready with \(effectiveProviderType.displayName)."
