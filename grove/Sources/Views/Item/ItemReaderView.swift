@@ -479,9 +479,14 @@ struct ItemReaderView: View {
                             .font(.groveBody)
                             .foregroundStyle(Color.textMuted)
                             // A place to hit around the cross, which stays where it was.
+                            #if os(iOS)
+                            .frame(width: LayoutDimensions.minTouchTarget, height: LayoutDimensions.minTouchTarget)
+                            .contentShape(Rectangle())
+                            #else
                             .padding(Spacing.sm)
                             .contentShape(Rectangle())
                             .padding(-Spacing.sm)
+                            #endif
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(.return, modifiers: .command)

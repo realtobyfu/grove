@@ -306,10 +306,16 @@ struct BoardPickerView: View {
 
             // In .move mode nothing is being skipped — the honest verb is
             // Cancel. .add keeps Skip: the item stays deliberately unfiled.
-            Button(mode == .move ? "Cancel" : "Skip") { dismiss() }
-                .buttonStyle(.plain)
-                .font(.groveBodySmall)
-                .foregroundStyle(Color.textSecondary)
+            Button { dismiss() } label: {
+                Text(mode == .move ? "Cancel" : "Skip")
+                    .font(.groveBodySmall)
+                    .foregroundStyle(Color.textSecondary)
+                    #if os(iOS)
+                    .frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget)
+                    #endif
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, Spacing.lg)
         .padding(.vertical, Spacing.sm)

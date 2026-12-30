@@ -225,15 +225,18 @@ struct NewsletterInboxView: View {
                 .frame(minHeight: LayoutDimensions.minTouchTarget)
                 #endif
 
-                Button("Manage subscriptions") {
+                Button {
                     showSubscriptions = true
+                } label: {
+                    Text("Manage subscriptions")
+                        .font(.groveBodySmall)
+                        .foregroundStyle(Color.textSecondary)
+                        #if os(iOS)
+                        .frame(minHeight: LayoutDimensions.minTouchTarget)
+                        #endif
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .font(.groveBodySmall)
-                .foregroundStyle(Color.textSecondary)
-                #if os(iOS)
-                .frame(minHeight: LayoutDimensions.minTouchTarget)
-                #endif
             }
             .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -399,6 +402,7 @@ struct NewsletterInboxView: View {
                     onOpenItem(item)
                 }
                 .accessibilityLabel("Open \(item.title)")
+                .accessibilityAddTraits(.isButton)
         } else {
             #if os(iOS)
             NavigationLink {
@@ -510,6 +514,9 @@ private struct HistoryToggle: View {
                 RoundedRectangle(cornerRadius: Radius.control)
                     .stroke(isHovering ? Color.borderPrimary : Color.borderTag, lineWidth: 1)
             )
+            #if os(iOS)
+            .frame(minHeight: LayoutDimensions.minTouchTarget)
+            #endif
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -518,9 +525,6 @@ private struct HistoryToggle: View {
         .onHover { isHovering = $0 }
         .help(isExpanded ? "Show fewer articles" : "Show all \(count) articles")
         .accessibilityLabel(isExpanded ? "Show fewer articles" : "Show all \(count) articles")
-        #if os(iOS)
-        .frame(minHeight: LayoutDimensions.minTouchTarget)
-        #endif
     }
 }
 
@@ -600,6 +604,9 @@ private struct NewsletterIssueRow: View {
                 .foregroundStyle(Color.textTertiary)
         }
         .padding(.vertical, Spacing.sm)
+        #if os(iOS)
+        .frame(minHeight: LayoutDimensions.minTouchTarget)
+        #endif
         .contentShape(Rectangle())
         .animation(.easeOut(duration: 0.12), value: isHovering)
         .onHover { isHovering = $0 }

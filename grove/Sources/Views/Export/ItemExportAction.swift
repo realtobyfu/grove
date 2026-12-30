@@ -28,6 +28,17 @@ enum ItemExportAction {
         #endif
     }
 
+    /// The menu command stays available everywhere, so it says what it needs.
+    static func presentNothingSelected() {
+        #if os(macOS)
+        let alert = NSAlert()
+        alert.messageText = "Nothing is selected"
+        alert.informativeText = "Open or select a piece, then export it."
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+        #endif
+    }
+
     #if os(macOS)
     static func presentFailure(message: String) {
         let alert = NSAlert()

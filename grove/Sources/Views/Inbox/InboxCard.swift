@@ -17,7 +17,7 @@ struct InboxCard: View {
     var onMoreBoards: (() -> Void)?
 
     private var isFetchingMetadata: Bool {
-        item.isFetchingMetadata
+        item.isAwaitingMetadata()
     }
 
     var body: some View {

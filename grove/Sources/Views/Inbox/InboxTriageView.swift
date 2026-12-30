@@ -502,6 +502,7 @@ struct InboxTriageView: View {
             viewModel.assignToBoard(item, board: existingBoard)
         } else {
             let board = Board(title: title)
+            board.sortOrder = (boards.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(board)
             BoardSuggestionMetadata.clearPendingSuggestion(on: item)
             let viewModel = ItemViewModel(modelContext: modelContext)

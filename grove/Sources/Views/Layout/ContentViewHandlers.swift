@@ -96,12 +96,16 @@ struct ContentViewNotificationHandlers: ViewModifier {
             }
         return step2
             .onReceive(NotificationCenter.default.publisher(for: .groveExportItem)) { _ in
-                guard let item = viewModel.selectedItem else { return }
+                let item = viewModel.selectedItem ?? viewModel.openedItem
                 // Deferred a turn: NSSavePanel.runModal() spins a nested run
                 // loop, which must not be entered from inside notification
                 // delivery mid-SwiftUI-update.
                 Task { @MainActor in
-                    ItemExportAction.exportAsMarkdown(item)
+                    if let item {
+                        ItemExportAction.exportAsMarkdown(item)
+                    } else {
+                        ItemExportAction.presentNothingSelected()
+                    }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .groveItemWillDelete)) { notification in
