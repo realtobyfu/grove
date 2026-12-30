@@ -49,7 +49,9 @@ struct CaptureLink: Hashable, Identifiable, Sendable {
               let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host, !host.isEmpty else { return nil }
-        return trimmed
+        // A space in an address is written %20, or capture would read what
+        // follows it as words. See `CaptureService.isWebLink`.
+        return trimmed.contains(where: \.isWhitespace) ? url.absoluteString : trimmed
     }
 
     /// Plain text with ordinary line breaks and no control characters, cut to

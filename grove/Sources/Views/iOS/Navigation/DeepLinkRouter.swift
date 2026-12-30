@@ -55,8 +55,8 @@ final class DeepLinkRouter {
     /// Returns true if the URL was handled.
     @discardableResult
     func handle(_ url: URL) -> Bool {
-        guard url.scheme == "grove" else { return false }
-        let host = url.host(percentEncoded: false) ?? ""
+        guard url.scheme?.lowercased() == "grove" else { return false }
+        let host = url.host(percentEncoded: false)?.lowercased() ?? ""
         let pathComponents = url.pathComponents.filter { $0 != "/" }
 
         switch host {
@@ -97,7 +97,7 @@ final class DeepLinkRouter {
 
         case "search":
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            pendingSearchQuery = components?.queryItems?.first(where: { $0.name == "q" })?.value
+            pendingSearchQuery = Self.searchQuery(components?.queryItems?.first { $0.name == "q" }?.value)
             selectedTab = .library
             routeIntent = .search(query: pendingSearchQuery)
             routeVersion += 1
@@ -105,6 +105,14 @@ final class DeepLinkRouter {
 
         default:
             return false
+        }
+    }
+
+    /// One short line. Any web page can open such a link, and a search runs
+    /// over the whole library.
+    private static func searchQuery(_ raw: String?) -> String? {
+        CaptureLink.cleanedPassage(raw).map {
+            String($0.replacingOccurrences(of: "\n", with: " ").prefix(200))
         }
     }
 

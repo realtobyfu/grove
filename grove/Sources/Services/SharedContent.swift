@@ -25,7 +25,10 @@ struct SharedContent: Equatable, Sendable {
         guard let page else {
             pageURL = nil
             title = nil
-            self.text = attached ?? described ?? Self.words(url, without: nil)
+            // Another scheme is kept as text, but not a file's path: it means
+            // nothing outside the app that shared it.
+            let address = url.flatMap { $0.lowercased().hasPrefix("file:") ? nil : $0 }
+            self.text = attached ?? described ?? Self.words(address, without: nil)
             textIsLikelyPassage = false
             return
         }

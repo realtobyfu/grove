@@ -43,6 +43,10 @@ struct CaptureLinkTests {
         #expect(parsed.prefill == "words")
     }
 
+    @Test func aSpaceInAnAddressStaysPartOfIt() throws {
+        #expect(try link(url: "https://example.com/my page").pageURL == "https://example.com/my%20page")
+    }
+
     @Test func aPageWithoutTextIsAPlainCapture() throws {
         let parsed = try link(url: "https://example.com/article", text: "  \n ")
         #expect(parsed.passage == nil)
@@ -86,6 +90,19 @@ struct CaptureLinkTests {
         #expect(router.handle(url))
         #expect(router.consumeRouteIntent() == .capture(CaptureLink(url: "https://example.com", text: "Two\nlines")))
         #expect(router.consumeRouteIntent() == nil)
+    }
+
+    @MainActor
+    @Test func aSearchLinkGivesOneShortLine() throws {
+        func query(_ link: String) throws -> RouteIntent? {
+            let router = DeepLinkRouter()
+            #expect(router.handle(try #require(URL(string: link))))
+            return router.consumeRouteIntent()
+        }
+        #expect(try query("GROVE://Search?q=two%0Awords") == .search(query: "two words"))
+        #expect(try query("grove://search?q=%20") == .search(query: nil))
+        let long = String(repeating: "a", count: 5_000)
+        #expect(try query("grove://search?q=\(long)") == .search(query: String(long.prefix(200))))
     }
 
     // MARK: - Bookmark
@@ -137,6 +154,12 @@ struct SharedContentTests {
     @Test func theAddressRepeatedInTheTextIsLeftOut() {
         #expect(SharedContent(url: page, text: page, contentText: nil).text == nil)
         #expect(SharedContent(url: page, text: "Words \(page)", contentText: nil).text == "Words")
+    }
+
+    @Test func aFilesPathIsNotANote() {
+        let shared = SharedContent(url: "file:///private/var/a.pdf", text: nil, contentText: nil)
+        #expect(shared.pageURL == nil)
+        #expect(shared.text == nil)
     }
 
     @Test func withoutAPageAllTheTextIsKept() {
