@@ -159,7 +159,7 @@ struct DialecticalChatPanel: View {
     @ViewBuilder
     private var deleteAlertMessage: some View {
         if let conversation = viewModel?.conversationToDelete {
-            let count = conversation.messages.count
+            let count = conversation.visibleMessages.count
             Text("\"\(conversation.displayTitle)\" and \(count) message(s) will be permanently deleted. This cannot be undone.")
         }
     }
@@ -307,11 +307,11 @@ struct DialecticalChatPanel: View {
                             }
                         }
 
-                        if vm.dialecticsService.isGenerating {
+                        if vm.dialecticsService.isGenerating(in: conversation) {
                             ChatThinkingIndicator()
                         }
 
-                        if let error = vm.dialecticsService.lastError {
+                        if let error = vm.dialecticsService.error(in: conversation) {
                             ChatErrorBubble(message: error)
                         }
 
@@ -614,7 +614,7 @@ struct SaveReflectionSheet: View {
 
         _ = dialecticsService.saveAsReflection(
             content: editedContent,
-            itemTitle: item.title,
+            itemTitle: item.id.uuidString,
             blockType: selectedBlockType,
             conversation: conv,
             context: modelContext
