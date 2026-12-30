@@ -38,27 +38,41 @@ enum FuzzySearchScorer {
             }
         }
 
-        let matchScore = subsequenceScore(normalizedQuery, in: normalizedText)
-        if matchScore > 0.5 {
-            return matchScore * 0.5
+        // Allows for a slip in typing. Letters that merely occur in order
+        // somewhere in the text are no match: a long text holds nearly any
+        // word that way, and then no search would ever come up empty.
+        let missing = queryWords.filter { !normalizedText.contains($0) }
+        guard !missing.isEmpty, missing.allSatisfy({ $0.count >= 4 }) else { return 0 }
+        let textWords = normalizedText.split { !$0.isLetter && !$0.isNumber }
+        let isNear = missing.allSatisfy { word in
+            textWords.contains { isSlip(word, of: $0) }
         }
-
-        return 0
+        return isNear ? 0.4 : 0
     }
 
-    private static func subsequenceScore(_ query: String, in text: String) -> Double {
-        var queryIdx = query.startIndex
-        var textIdx = text.startIndex
-        var matched = 0
+    /// Whether two words differ by one letter added, left out, changed or
+    /// swapped with the next, or by two in a word of eight letters or more.
+    /// The first letter must be right, and short words must match exactly.
+    private static func isSlip(_ typed: Substring, of word: Substring) -> Bool {
+        guard typed.first == word.first else { return false }
+        let allowed = typed.count >= 8 ? 2 : 1
+        guard abs(typed.count - word.count) <= allowed else { return false }
 
-        while queryIdx < query.endIndex && textIdx < text.endIndex {
-            if query[queryIdx] == text[textIdx] {
-                matched += 1
-                queryIdx = query.index(after: queryIdx)
+        let a = Array(typed), b = Array(word)
+        var beforeLast: [Int] = []
+        var last = Array(0...b.count)
+        for i in 1...a.count {
+            var row = [i]
+            for j in 1...b.count {
+                var best = min(last[j] + 1, row[j - 1] + 1, last[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
+                    best = min(best, beforeLast[j - 2] + 1)
+                }
+                row.append(best)
             }
-            textIdx = text.index(after: textIdx)
+            beforeLast = last
+            last = row
         }
-
-        return Double(matched) / Double(query.count)
+        return last[b.count] <= allowed
     }
 }
