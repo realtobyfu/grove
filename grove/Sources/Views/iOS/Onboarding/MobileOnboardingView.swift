@@ -47,11 +47,13 @@ struct MobileOnboardingView: View {
             Image(systemName: "leaf")
                 .font(.system(size: 60, weight: .medium))
                 .foregroundStyle(Color.textPrimary)
+                .accessibilityHidden(true)
 
             VStack(spacing: Spacing.md) {
                 Text("Welcome to Grove")
                     .font(.groveTitle)
                     .foregroundStyle(Color.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text("A thinking space for ideas that grow.")
                     .font(.groveBody)
@@ -77,6 +79,7 @@ struct MobileOnboardingView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Color.textTertiary)
                 .frame(width: 28)
+                .accessibilityHidden(true)
             Text(text)
                 .font(.groveBody)
                 .foregroundStyle(Color.textSecondary)

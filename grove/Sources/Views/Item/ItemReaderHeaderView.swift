@@ -123,9 +123,11 @@ struct ItemReaderHeaderView: View {
                         .truncationMode(.middle)
                 }
                 .foregroundStyle(Color.textSecondary)
+                .touchTarget()
             }
             .buttonStyle(.plain)
             .help("Read in App")
+            .accessibilityHint("Opens it here")
         } else if vm.readerWebURL != nil {
             // Article URL (or a remote video's embed) -- clicking opens the
             // in-app WebView reader
@@ -141,9 +143,11 @@ struct ItemReaderHeaderView: View {
                         .truncationMode(.middle)
                 }
                 .foregroundStyle(Color.textSecondary)
+                .touchTarget()
             }
             .buttonStyle(.plain)
             .help("Read in App")
+            .accessibilityHint("Opens it here")
         } else {
             Link(destination: URL(string: sourceURL) ?? URL(string: "about:blank")!) {
                 HStack(spacing: Spacing.xs) {
@@ -155,8 +159,22 @@ struct ItemReaderHeaderView: View {
                         .truncationMode(.middle)
                 }
                 .foregroundStyle(Color.textSecondary)
+                .touchTarget()
             }
         }
+    }
+}
+
+private extension View {
+    /// 44 points to touch on iOS, the label's own size on the Mac.
+    @ViewBuilder
+    func touchTarget() -> some View {
+        #if os(iOS)
+        frame(minWidth: LayoutDimensions.minTouchTarget, minHeight: LayoutDimensions.minTouchTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        #else
+        self
+        #endif
     }
 }
 
@@ -295,9 +313,11 @@ struct ItemReaderSummaryField: View {
                         Image(systemName: "pencil")
                             .font(.system(size: 10))
                             .foregroundStyle(Color.textMuted)
+                            .touchTarget()
                     }
                     .buttonStyle(.plain)
                     .help("Edit summary")
+                    .accessibilityLabel("Edit summary")
                 }
             }
         }

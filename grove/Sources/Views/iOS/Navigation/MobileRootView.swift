@@ -3,8 +3,19 @@ import SwiftData
 
 /// Top-level iOS entry point.
 /// iPad (regular width): 3-column NavigationSplitView via iPadRootView.
-/// iPhone (compact width): Tab-based navigation via TabRootView.
+/// iPhone, and iPad in compact width: Tab-based navigation via TabRootView.
 struct MobileRootView: View {
+    /// The large iPhones report regular width in landscape. They keep the tabs:
+    /// changing root on rotation would close whatever is open.
+    @MainActor
+    private enum Device {
+        #if os(iOS)
+        static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        static let isPhone = false
+        #endif
+    }
+
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(OnboardingService.self) private var onboarding
@@ -21,7 +32,10 @@ struct MobileRootView: View {
 
     var body: some View {
         Group {
-            if horizontalSizeClass == .regular {
+            if Device.isPhone {
+                TabRootView()
+                    .environment(\.horizontalSizeClass, .compact)
+            } else if horizontalSizeClass == .regular {
                 iPadRootView()
             } else {
                 TabRootView()
