@@ -50,6 +50,28 @@ struct ReadingDeskTests {
         #expect(old.metadata == before)
     }
 
+    @Test func aPieceThatFitsOnOneScreenStaysUntilFinished() throws {
+        let context = try makeContext()
+        let item = makeItem("Short", in: context)
+        item.lastReadAt = .now
+        item.readingProgress = ReadingDesk.progressToStore(2, for: item)
+        #expect(ReadingDesk.partRead(in: [item], limit: 5).map(\.title) == ["Short"])
+
+        ReadingDesk.finish(item, sentence: "", in: context)
+        #expect(ReadingDesk.partRead(in: [item], limit: 5).isEmpty)
+    }
+
+    @Test func progressToStoreKeepsScrolledPlaces() throws {
+        let context = try makeContext()
+        let halfRead = makeItem("Half", progress: 0.5, in: context)
+        #expect(ReadingDesk.progressToStore(0.7, for: halfRead) == 0.7)
+        #expect(ReadingDesk.progressToStore(1, for: halfRead) == 1)
+        #expect(ReadingDesk.progressToStore(2, for: halfRead) == 0.5)
+        // Stored as read to the end before this rule, and opened again.
+        let openedBefore = makeItem("Before", progress: 1, in: context)
+        #expect(ReadingDesk.progressToStore(2, for: openedBefore) == 0.03)
+    }
+
     @Test func aPieceTakenOffTheDeskIsNotOfferedAgain() throws {
         let context = try makeContext()
         let item = makeItem("A", progress: 0.4, in: context)

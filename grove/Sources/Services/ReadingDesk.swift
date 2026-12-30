@@ -48,7 +48,22 @@ enum ReadingDesk {
 
     private static func isStarted(_ item: Item) -> Bool {
         item.deskedAt == nil && item.offDeskAt == nil && item.type != .note && isReadable(item)
-            && item.readingProgress >= 0.03 && item.readingProgress < 0.97
+            && isPartWay(item)
+    }
+
+    private static let startedProgress = 0.03
+
+    /// What to remember of a report from the reader. The end of a long piece
+    /// is reached by scrolling there. A piece that fits on one screen reports
+    /// 2: it is only started, and stays on Today until the user finishes it.
+    static func progressToStore(_ reported: Double, for item: Item) -> Double {
+        guard reported > 1 else { return max(reported, 0) }
+        if item.finishedAt != nil { return 1 }
+        return isPartWay(item) ? item.readingProgress : startedProgress
+    }
+
+    private static func isPartWay(_ item: Item) -> Bool {
+        item.readingProgress >= startedProgress && item.readingProgress < 0.97
     }
 
     private static func readAt(_ item: Item) -> Date {
