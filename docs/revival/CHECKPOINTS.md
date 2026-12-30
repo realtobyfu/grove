@@ -37,6 +37,8 @@ Each checkpoint is one commit on `claude/zen-ritchie-5gpe14`. Nothing is merged 
 | "Open Add and Search as a line on the page" | Add and Search are a line at the top of the page, which moves down for it, instead of floating cards | Compiled and tested on a Mac, 436 tests passed. Seen on screen with sample content |
 | "Find words in a PDF" | ⌘F looks in the open document, also across line breaks and split words; before, it searched the library. On iPad, the pages a piece opens in are registered inside the navigation stack | Find logic run on Linux, the rest syntax only |
 | "Keep short articles on Today until finished" | An article that fits on one screen counted as read once opened and left Today. It now counts as started. The offer to finish it still shows in the reader | Page script run on Linux, the rest syntax only |
+| "Fix what a walk through the app turned up" | About 60 faults found by using the app with sample content, among them two buttons that took no clicks, and Library's own search removed | Compiled on a Mac, tests passed (`3d9b516`). About half seen on screen |
+| "AI features off means no AI call" to "Keep the place on iPad when the window changes width" | Every journey read step by step in the code by five agents, and the faults fixed: AI off reached only part of the app, words lost when sheets close, a chat that could not be left, failed shares and pages that said nothing, feeds that stopped for good, PDFs reopening pages back, boards that an iPhone could not edit | Pure logic run on Linux, the rest syntax only |
 
 A separate agent then read the three newest feature commits. It found no compile errors and seven behaviour problems, fixed in the commit "Fix what the review found".
 

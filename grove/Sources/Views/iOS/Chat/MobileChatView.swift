@@ -44,7 +44,7 @@ struct MobileChatView: View {
                     let boardProposal = boardProposal
                     let proposalAnchorID = proposalAnchorID(for: boardProposal)
                     LazyVStack(spacing: Spacing.sm) {
-                        if conversation.visibleMessages.isEmpty && !dialecticsService.isGenerating {
+                        if conversation.visibleMessages.isEmpty && !dialecticsService.isGenerating(in: conversation) {
                             emptyPrompt
                         }
 
@@ -67,9 +67,9 @@ struct MobileChatView: View {
                         }
 
                         // Streaming indicator
-                        if dialecticsService.isGenerating {
+                        if dialecticsService.isGenerating(in: conversation) {
                             streamingIndicator
-                        } else if let error = dialecticsService.lastError {
+                        } else if let error = dialecticsService.error(in: conversation) {
                             ChatErrorBubble(message: error)
                                 .id(Self.errorScrollID)
                         }
@@ -91,8 +91,8 @@ struct MobileChatView: View {
                 .onChange(of: boardProposal?.id) { _, _ in
                     scrollToBottom(proxy: proxy)
                 }
-                .onChange(of: dialecticsService.isGenerating) { _, isGenerating in
-                    guard !isGenerating, dialecticsService.lastError != nil else { return }
+                .onChange(of: dialecticsService.isGenerating(in: conversation)) { _, isGenerating in
+                    guard !isGenerating, dialecticsService.error(in: conversation) != nil else { return }
                     proxy.scrollTo(Self.errorScrollID, anchor: .bottom)
                 }
             }
@@ -235,7 +235,7 @@ struct MobileChatView: View {
     // MARK: - Helpers
 
     private var canSend: Bool {
-        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !dialecticsService.isGenerating
+        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !dialecticsService.isGenerating(in: conversation)
     }
 
     private func sendMessage() {
@@ -303,7 +303,7 @@ struct MobileChatView: View {
         if let item = reflectionItem {
             _ = dialecticsService.saveAsReflection(
                 content: message.content,
-                itemTitle: item.title,
+                itemTitle: item.id.uuidString,
                 blockType: .keyInsight,
                 conversation: conversation,
                 context: modelContext
