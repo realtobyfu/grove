@@ -20,6 +20,7 @@ struct ShareExtensionView: View {
     @State private var noteText = ""
     @State private var selectedBoardID: UUID?
     @State private var isSaving = false
+    @State private var saveFailed = false
     /// Whether the text that came with a page is kept as a passage. Off means
     /// it is only used as the page's title.
     @State private var keepsPassage: Bool
@@ -77,6 +78,11 @@ struct ShareExtensionView: View {
             }
         }
         .tint(Color.textPrimary)
+        .alert("This could not be saved", isPresented: $saveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your note is still here. Try again, or copy it before you cancel.")
+        }
     }
 
     // MARK: - Sections
@@ -174,6 +180,8 @@ struct ShareExtensionView: View {
             let text = content.text ?? ""
             item = Item(title: String(text.prefix(80)), type: .note)
             item.content = trimmedNote.isEmpty ? text : text + "\n\n---\n" + trimmedNote
+            // No page to fetch, but the app still tags it, as it does its own.
+            item.isPendingFromExtension = true
             modelContext.insert(item)
         }
         item.status = .inbox
@@ -187,7 +195,13 @@ struct ShareExtensionView: View {
             item.status = .active
         }
 
-        try? modelContext.save()
-        onComplete()
+        do {
+            try modelContext.save()
+            onComplete()
+        } catch {
+            modelContext.rollback()
+            isSaving = false
+            saveFailed = true
+        }
     }
 }

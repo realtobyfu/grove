@@ -9,7 +9,7 @@ struct MobileInboxCard: View {
     @ScaledMetric(relativeTo: .title2) private var thumbnailSize: CGFloat = 56
 
     private var isFetchingMetadata: Bool {
-        item.isFetchingMetadata
+        item.isAwaitingMetadata()
     }
 
     var body: some View {

@@ -318,7 +318,7 @@ final class ItemMetadataEnricher {
         }
 
         let descriptor = FetchDescriptor<Item>(predicate: #Predicate { $0.id == itemID })
-        guard let fetchedItem = try? context.fetch(descriptor).first else {
+        guard var fetchedItem = try? context.fetch(descriptor).first else {
             return (metadata.title, metadata.description, metadata.bodyText)
         }
 
@@ -334,9 +334,14 @@ final class ItemMetadataEnricher {
             fetchedItem.thumbnail = compressed
         } else if let imageURLString = metadata.imageURL {
             fetchedItem.thumbnailURL = imageURLString
-            if let imageData = await imageDownloader.downloadAndCompress(urlString: imageURLString) {
-                fetchedItem.thumbnail = imageData
+            let imageData = await imageDownloader.downloadAndCompress(urlString: imageURLString)
+            // Looked up again: the piece may have been deleted while its
+            // picture loaded, and a deleted model must not be written to.
+            guard let current = try? context.fetch(descriptor).first else {
+                return (metadata.title, metadata.description, metadata.bodyText)
             }
+            fetchedItem = current
+            if let imageData { fetchedItem.thumbnail = imageData }
         }
 
         fetchedItem.isFetchingMetadata = false

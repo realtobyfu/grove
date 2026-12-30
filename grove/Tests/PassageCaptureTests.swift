@@ -124,6 +124,60 @@ struct PassageCaptureTests {
         #expect(try context.fetchCount(FetchDescriptor<ReflectionBlock>()) == 3)
     }
 
+    @Test func sharingAnIssueFromFollowingPutsItInTheInbox() throws {
+        let context = try makeContext()
+        let issue = insertArticle(in: context)
+        issue.content = "Body"
+        issue.isFeedSuggestion = true
+        insertShare(in: context)
+
+        drain(context)
+
+        #expect(try context.fetch(FetchDescriptor<Item>()).map(\.id) == [issue.id])
+        #expect(!issue.isFeedSuggestion)
+        #expect(issue.status == .inbox)
+    }
+
+    @Test func aSharedPageStillInTheInboxLeavesItForTheChosenBoard() throws {
+        let context = try makeContext()
+        let existing = insertArticle(in: context)
+        existing.status = .inbox
+        let board = Board(title: "Why?")
+        context.insert(board)
+        insertShare(in: context).boards.append(board)
+
+        drain(context)
+
+        #expect(existing.status == .active)
+        #expect(Questions.pieces(of: board).map(\.id) == [existing.id])
+    }
+
+    // MARK: - Saving again
+
+    @Test func savingTheAddressOfAnIssueFromFollowingKeepsIt() throws {
+        let context = try makeContext()
+        let issue = insertArticle(in: context)
+        issue.content = "Body"
+        issue.status = .inbox
+        issue.isFeedSuggestion = true
+
+        let result = offlineCapture(context).captureItemDetailed(input: page.absoluteString)
+
+        #expect(result.item.id == issue.id)
+        #expect(!result.isDuplicate)
+        #expect(!issue.isFeedSuggestion)
+        #expect(issue.status == .inbox)
+        #expect(offlineCapture(context).captureItemDetailed(input: page.absoluteString).isDuplicate)
+    }
+
+    @Test func aFetchThatNeverEndedStopsShowingAsLoading() {
+        let item = Item(title: page.absoluteString, type: .article)
+        #expect(!item.isAwaitingMetadata())
+        item.isFetchingMetadata = true
+        #expect(item.isAwaitingMetadata(at: item.createdAt.addingTimeInterval(10)))
+        #expect(!item.isAwaitingMetadata(at: item.createdAt.addingTimeInterval(600)))
+    }
+
     // MARK: - Helpers
 
     private func insertArticle(in context: ModelContext) -> Item {
@@ -132,6 +186,25 @@ struct PassageCaptureTests {
         item.sourceURL = page.absoluteString
         context.insert(item)
         return item
+    }
+
+    @discardableResult
+    private func insertShare(in context: ModelContext) -> Item {
+        let shared = Item(title: "Shared", type: .article)
+        shared.status = .inbox
+        shared.sourceURL = page.absoluteString
+        shared.isPendingFromExtension = true
+        shared.isFetchingMetadata = true
+        context.insert(shared)
+        return shared
+    }
+
+    private func drain(_ context: ModelContext) {
+        ExtensionItemProcessor.processIfNeeded(
+            context: context,
+            metadataFetcher: MockURLMetadataFetcher(),
+            imageDownloader: MockImageDownloadService()
+        )
     }
 
     private func offlineCapture(_ context: ModelContext) -> CaptureService {

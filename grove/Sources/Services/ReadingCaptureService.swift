@@ -169,6 +169,12 @@ enum ReadingCapture {
         let wasSuggestion = host.isFeedSuggestion
         host.promoteFromFeedSuggestionIfNeeded()
         guard wasSuggestion else { return }
+        fillInKeptIssue(host, using: ItemMetadataEnricher(), in: context)
+    }
+
+    /// Gets the page's own text and picture for an issue that was just kept
+    /// and only carried a feed excerpt.
+    static func fillInKeptIssue(_ host: Item, using enricher: ItemMetadataEnricher, in context: ModelContext) {
         let pictures = FeedPictures.requests(for: [host])
         guard (host.content ?? "").isEmpty, let urlString = host.sourceURL else {
             FeedPictures.want(pictures, in: context)
@@ -176,7 +182,7 @@ enum ReadingCapture {
         }
         let hostID = host.id
         Task {
-            await ItemMetadataEnricher().enrichPromotedIssue(
+            await enricher.enrichPromotedIssue(
                 itemID: hostID,
                 urlString: urlString,
                 context: context

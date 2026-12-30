@@ -18,6 +18,7 @@ struct MobileRootView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(OnboardingService.self) private var onboarding
     @State private var showOnboarding = false
     @State private var readLaterScheduler: ReadLaterRestoreScheduler?
@@ -46,6 +47,12 @@ struct MobileRootView: View {
             MobileOnboardingView()
         }
         #endif
+        // A piece shared from Safari while Grove waits in the background is
+        // filled in on coming back, not at the next launch.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, !TestHost.isActive else { return }
+            ExtensionItemProcessor.processIfNeeded(context: modelContext)
+        }
         .onChange(of: onboarding.isPresented) { _, isPresented in
             showOnboarding = isPresented
         }

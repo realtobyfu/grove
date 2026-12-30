@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 final class ShareViewController: UIViewController {
 
     private var modelContainer: ModelContainer?
+    /// Why there is no form to show, said before the sheet closes.
+    private var failure: String?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -19,7 +21,7 @@ final class ShareViewController: UIViewController {
         do {
             modelContainer = try SharedModelContainer.makeForExtension()
         } catch {
-            completeExtension()
+            fail("Grove could not open its library. Open Grove once, then share this again.")
             return
         }
 
@@ -28,13 +30,36 @@ final class ShareViewController: UIViewController {
         }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        showFailureIfNeeded()
+    }
+
+    // MARK: - Failure
+
+    private func fail(_ message: String) {
+        failure = message
+        showFailureIfNeeded()
+    }
+
+    /// An alert needs the sheet to be on screen, and a failure can come first.
+    private func showFailureIfNeeded() {
+        guard let message = failure, viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+        failure = nil
+        let alert = UIAlertController(title: "Nothing was saved", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .cancel) { [weak self] _ in
+            self?.completeExtension()
+        })
+        present(alert, animated: true)
+    }
+
     // MARK: - Content Extraction
 
     /// Walks through shared NSExtensionItems, collects the first URL and text,
     /// then presents the SwiftUI share view for user confirmation.
     private func extractAndPresent() async {
         guard let extensionItems = extensionContext?.inputItems as? [NSExtensionItem] else {
-            completeExtension()
+            fail("There is no link or text here that Grove can keep.")
             return
         }
 
@@ -69,7 +94,7 @@ final class ShareViewController: UIViewController {
 
         let content = SharedContent(url: url, text: text, contentText: contentText)
         guard content.pageURL != nil || content.text != nil else {
-            completeExtension()
+            fail("There is no link or text here that Grove can keep.")
             return
         }
         presentShareView(content)

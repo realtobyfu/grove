@@ -4,6 +4,19 @@ import Testing
 
 struct CaptureServiceURLTests {
 
+    // MARK: - Link or note
+
+    @Test func onlyAWholeAddressIsALink() {
+        #expect(CaptureService.isWebLink("https://example.com/a?b=1#c"))
+        #expect(CaptureService.isWebLink("HTTP://example.com"))
+        for note in [
+            "https://example.com/a my own words", "https://example.com/a\nmy own words",
+            "example.com", "https://", "file:///etc/hosts", "just words", "",
+        ] {
+            #expect(!CaptureService.isWebLink(note), "\(note)")
+        }
+    }
+
     // MARK: - arXiv identifiers
 
     @Test func arxivIDFromAbsURL() throws {

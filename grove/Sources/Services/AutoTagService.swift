@@ -79,9 +79,15 @@ final class AutoTagService: AutoTagServiceProtocol {
         Existing boards: \(boardList)
         """
 
+        let itemID = item.id
         guard let result = await provider.complete(system: systemPrompt, user: userPrompt, service: "tagging") else {
             return
         }
+
+        // Looked up again: the piece may have been deleted during the request,
+        // and a deleted model must not be written to.
+        let current = FetchDescriptor<Item>(predicate: #Predicate { $0.id == itemID })
+        guard let item = try? context.fetch(current).first else { return }
 
         guard let parsed = LLMJSONParser.decode(AutoTagResponse.self, from: result.content) else {
             return

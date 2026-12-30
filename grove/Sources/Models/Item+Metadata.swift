@@ -364,6 +364,13 @@ extension Item {
         set { setFlag(Key.fetchingMetadata, newValue) }
     }
 
+    /// Whether to show a loading state. A fetch gives up well within two
+    /// minutes. If the app was closed during one, the flag stays set, and
+    /// without this the piece would seem to load for ever.
+    func isAwaitingMetadata(at now: Date = .now) -> Bool {
+        isFetchingMetadata && now.timeIntervalSince(createdAt) < 120
+    }
+
     /// True for items the Share Extension saved that the app has not drained.
     var isPendingFromExtension: Bool {
         get { flag(Key.pendingFromExtension) }

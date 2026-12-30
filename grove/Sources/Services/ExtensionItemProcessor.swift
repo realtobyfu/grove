@@ -1,19 +1,20 @@
 import SwiftData
 import Foundation
 
-/// Processes items saved by the Share Extension on main app launch.
+/// Processes items saved by the Share Extension when the main app opens.
 ///
 /// The Share Extension writes Items directly to the shared ModelContainer
 /// but defers heavy processing (metadata fetch, auto-tagging) to the main
 /// app to stay within the extension's 120 MB memory limit. This processor
-/// runs once on launch and handles all deferred work.
+/// runs on launch and whenever the app comes back to the front, because a
+/// share from Safari usually finds it still running in the background.
 @MainActor
 enum ExtensionItemProcessor {
 
     /// Finds items marked with `pendingFromExtension` and runs the deferred
     /// processing pipeline: metadata fetch (for URLs) and auto-tagging.
     ///
-    /// Safe to call on every launch — returns immediately if no pending items.
+    /// Safe to call at any time — returns immediately if no pending items.
     static func processIfNeeded(
         context: ModelContext,
         metadataFetcher: URLMetadataFetcherProtocol = URLMetadataFetcher.shared,
@@ -100,7 +101,17 @@ enum ExtensionItemProcessor {
         let newBoards = duplicate.boards.filter { board in
             !existing.boards.contains { $0.id == board.id }
         }
-        guard !blocks.isEmpty || !newBoards.isEmpty else { return }
+        // Choosing a board sorts the item, as it does in the app: boards show
+        // only sorted items.
+        if !duplicate.boards.isEmpty { existing.status = .active }
+
+        // An issue in Following is not in the library until it is kept, and
+        // this share asked for that. Without a board it waits in the inbox.
+        let wasFeedSuggestion = existing.isFeedSuggestion
+        defer {
+            if wasFeedSuggestion, duplicate.boards.isEmpty { existing.status = .inbox }
+        }
+        guard !blocks.isEmpty || !newBoards.isEmpty || wasFeedSuggestion else { return }
 
         for block in blocks {
             let copy = ReadingCapture.addBlock(

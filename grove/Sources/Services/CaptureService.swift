@@ -40,11 +40,9 @@ final class CaptureService: CaptureServiceProtocol {
     func captureItemDetailed(input: String, board: Board? = nil) -> (item: Item, isDuplicate: Bool) {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if let url = URL(string: trimmed),
-           let scheme = url.scheme,
-           ["http", "https"].contains(scheme.lowercased()),
-           url.host != nil {
+        if Self.isWebLink(trimmed) {
             if let existing = existingItem(matchingURL: trimmed) {
+                let wasFeedSuggestion = existing.isFeedSuggestion
                 // Honor an explicit board target even on a duplicate, so
                 // "save to Research" isn't a silent no-op for an existing item.
                 // Boards show only sorted items, so filing one also sorts it.
@@ -56,13 +54,32 @@ final class CaptureService: CaptureServiceProtocol {
                     existing.status = .active
                     try? modelContext.save()
                     FeedPictures.want([existing], in: modelContext)
+                } else if wasFeedSuggestion {
+                    existing.promoteFromFeedSuggestionIfNeeded()
+                    existing.status = .inbox
+                    try? modelContext.save()
                 }
-                return (existing, true)
+                // An issue that sits in Following is not in the library yet:
+                // saving its address keeps it, and is not a duplicate.
+                if wasFeedSuggestion {
+                    ReadingCapture.fillInKeptIssue(existing, using: enricher, in: modelContext)
+                }
+                return (existing, !wasFeedSuggestion)
             }
             return (captureURLItem(trimmed, board: board), false)
         } else {
             return (captureTextItem(trimmed, board: board), false)
         }
+    }
+
+    /// Whether the whole input is one web address. `URL(string:)` alone also
+    /// takes "https://example.com/a my own words" and turns the words into a
+    /// part of the address; that is a note.
+    nonisolated static func isWebLink(_ input: String) -> Bool {
+        guard !input.contains(where: \.isWhitespace),
+              let url = URL(string: input),
+              let scheme = url.scheme?.lowercased() else { return false }
+        return ["http", "https"].contains(scheme) && url.host != nil
     }
 
     // MARK: - URL Dedupe

@@ -42,6 +42,12 @@ final class ItemAutoTagger {
         let allBoards = (try? context.fetch(boardDescriptor)) ?? []
         guard allBoards.isEmpty else { return }
 
+        // The page could not be fetched, so the title is still its address,
+        // and "Https://example.com" is no name for a board.
+        guard !ItemMetadataEnricher.isPlaceholderTitle(
+            item.title, urlString: item.sourceURL ?? "", sourceURL: item.sourceURL
+        ) else { return }
+
         let captureCount = UserDefaults.standard.integer(forKey: "grove.coldStartCaptureCount")
         guard captureCount < 3 else { return }
         UserDefaults.standard.set(captureCount + 1, forKey: "grove.coldStartCaptureCount")
