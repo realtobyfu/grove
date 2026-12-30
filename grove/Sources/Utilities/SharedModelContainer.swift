@@ -81,6 +81,7 @@ enum SharedModelContainer {
             do {
                 let container = try makeContainer(syncEnabled: false)
                 SyncSettings.syncEnabled = false
+                if wantsSync { SyncSettings.couldNotStart = true }
                 return container
             } catch {
                 fatalError("Failed to create ModelContainer: \(error)")

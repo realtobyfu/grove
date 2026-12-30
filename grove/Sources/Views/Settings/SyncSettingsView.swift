@@ -22,14 +22,10 @@ struct SyncSettingsSections: View {
             Section("iCloud Sync") {
                 Toggle("Keep my library in iCloud", isOn: $syncEnabled)
                     .onChange(of: syncEnabled) { _, newValue in
-                        guard newValue else {
-                            SyncSettings.syncEnabled = false
-                            showRestartAlert = true
-                            return
-                        }
-
                         SyncSettings.syncEnabled = newValue
-                        showRestartAlert = true
+                        SyncSettings.couldNotStart = false
+                        // Back to what is running: nothing to restart for.
+                        showRestartAlert = newValue != syncService.isSyncConfigured
                     }
 
                 Text("Sync your library across devices.")
@@ -51,9 +47,7 @@ struct SyncSettingsSections: View {
                 HStack(spacing: Spacing.sm) {
                     Image(systemName: syncEnabled ? "icloud" : "icloud.slash")
                         .foregroundStyle(syncEnabled ? Color.textPrimary : Color.textSecondary)
-                    Text(syncEnabled != syncService.isSyncConfigured
-                         ? "Saved locally. Restart to apply sync settings."
-                         : syncService.status.label)
+                    Text(statusText)
                         .font(.groveBodySecondary)
                 }
                 if let completedAt = syncService.lastCompletedAt {
@@ -77,6 +71,16 @@ struct SyncSettingsSections: View {
         } message: {
             Text("Restart Grove to apply sync settings.")
         }
+    }
+
+    private var statusText: String {
+        if syncEnabled != syncService.isSyncConfigured {
+            return "Saved locally. Restart to apply sync settings."
+        }
+        if !syncEnabled, SyncSettings.couldNotStart {
+            return "iCloud could not be started, so sync was turned off. Your library is saved on this device."
+        }
+        return syncService.status.label
     }
 
     private func infoRow(icon: String, text: String) -> some View {

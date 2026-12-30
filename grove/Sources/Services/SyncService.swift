@@ -134,11 +134,19 @@ struct SyncSettings: Sendable {
 
     private enum Key: String {
         case syncEnabled = "grove.sync.enabled"
+        case couldNotStart = "grove.sync.couldNotStart"
     }
 
     /// Whether CloudKit sync is enabled. Default: false (local-only).
     static var syncEnabled: Bool {
         get { defaults.object(forKey: Key.syncEnabled.rawValue) as? Bool ?? false }
         set { defaults.set(newValue, forKey: Key.syncEnabled.rawValue) }
+    }
+
+    /// Whether the app turned sync off by itself, because iCloud failed when
+    /// the library was opened. Cleared when the user changes the setting.
+    static var couldNotStart: Bool {
+        get { defaults.bool(forKey: Key.couldNotStart.rawValue) }
+        set { defaults.set(newValue, forKey: Key.couldNotStart.rawValue) }
     }
 }
